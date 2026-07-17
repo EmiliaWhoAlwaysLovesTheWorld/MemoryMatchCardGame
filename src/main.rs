@@ -6,6 +6,7 @@ mod difficulty;
 mod game;
 mod leaderboard;
 mod menu;
+mod audio; // 新增音频模块
 
 use ggez::{conf, ContextBuilder, GameResult};
 use game::Game;
