@@ -4,9 +4,15 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-ggez = { version = "0.9.3", default-features = false, features = ["c_dependencies", "multithread-image-decoding", "zip-compression"] }
+ggez = { version = "0.9.3", default-features = false, features = [
+    "c_dependencies", 
+    "multithread-image-decoding", 
+    "zip-compression",
+    "audio",
+    "mp3"
+] }
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rodio = "0.17"
+rodio = { version = "0.17", features = ["mp3"] }
 anyhow = "1.0"

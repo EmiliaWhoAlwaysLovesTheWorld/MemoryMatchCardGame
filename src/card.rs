@@ -11,7 +11,6 @@ pub const CARD_H: f32 = 140.0;
 pub const GAP: f32 = 12.0;
 pub const FLIP_TIME: f32 = 0.35;
 pub const MISMATCH_WAIT: f32 = 1.0;
-
 const BACK_FILE: &str = "Background.png";
 // 修复：使用const可用的Color::new
 const DEFAULT_CARD_COLOR: Color = Color::new(60.0 / 255.0, 80.0 / 255.0, 120.0 / 255.0, 1.0);

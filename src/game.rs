@@ -12,6 +12,42 @@ use std::collections::HashMap;
 use std::time::Instant;
 use crate::audio::BgmPlayer;
 
+// 加载翻牌界面的背景图
+fn load_background_image(ctx: &mut Context) -> Option<Image> {
+    // ✅ 方法1：使用 include_bytes! 嵌入图片（最可靠）
+    println!("🔄 尝试用 include_bytes! 加载...");
+    let image_data = include_bytes!("background.png");
+    match Image::from_bytes(ctx, image_data) {
+        Ok(img) => {
+            println!("✅ 加载游戏背景图成功（嵌入方式）");
+            return Some(img);
+        }
+        Err(e) => {
+            println!("❌ 嵌入加载失败: {}", e);
+        }
+    }
+    
+    // 方法2：尝试文件系统路径
+    let paths = [
+        "/images/background.png",
+        "resources/images/background.png",
+        "images/background.png",
+        "./images/background.png",
+        "background.png",
+        "../background.png",
+    ];
+    
+    for path in paths {
+        println!("🔍 尝试加载: {}", path);
+        if let Ok(img) = Image::from_path(ctx, path) {
+            println!("✅ 加载游戏背景图: {}", path);
+            return Some(img);
+        }
+    }
+    
+    println!("⚠️ 找不到游戏背景图，使用默认颜色");
+    None
+}
 pub enum GameState {
     Menu,
     Playing,
@@ -33,6 +69,7 @@ pub struct Game {
     cards: Vec<Card>,
     images: HashMap<usize, Image>,
     back_image: Image,
+    background_game: Option<Image>,  // ← 新增：游戏界面背景图
     first_pick: Option<usize>,
     second_pick: Option<usize>,
     wait_timer: f32,
@@ -58,7 +95,15 @@ impl Game {
         let back_image = load_back_image(ctx)?;
         println!("[GAME] 卡牌背景图加载完成");
 
-        // 加载背景音乐（rodio 不需要 ctx）
+        // ✅ 加载游戏界面的背景图（只用于翻牌界面）
+        let background_game = load_background_image(ctx);
+        if background_game.is_some() {
+            println!("[GAME] ✅ 游戏背景图加载成功");
+        } else {
+            println!("[GAME] ⚠️ 使用默认背景");
+        }
+
+        // 加载背景音乐
         println!("[GAME] 准备加载BGM");
         let bgm = match crate::audio::BgmPlayer::new() {
             Ok(player) => {
@@ -77,6 +122,7 @@ impl Game {
             cards: Vec::new(),
             images: HashMap::new(),
             back_image,
+            background_game,  // ← 存储背景图
             first_pick: None,
             second_pick: None,
             wait_timer: 0.0,
@@ -148,20 +194,20 @@ impl Game {
         _ => {}
     }
 }
-    fn card_position(&self, ctx: &mut Context, index: usize) -> (f32, f32) {
-        let (w, _h) = ctx.gfx.drawable_size();
-        let cols = self.difficulty.cols();
-        let col = index % cols;
-        let row = index / cols;
+   fn card_position(&self, ctx: &mut Context, index: usize) -> (f32, f32) {
+    let (w, _h) = ctx.gfx.drawable_size();
+    let cols = self.difficulty.cols();
+    let col = index % cols;
+    let row = index / cols;
 
-        let total_w = cols as f32 * CARD_W + (cols - 1) as f32 * GAP;
-        let start_x = (w - total_w) / 2.0;
-        let start_y = 100.0;
+    let total_w = cols as f32 * CARD_W + (cols - 1) as f32 * GAP;
+    let start_x = (w - total_w) / 2.0;
+    let start_y = 100.0;
 
-        let x = start_x + col as f32 * (CARD_W + GAP);
-        let y = start_y + row as f32 * (CARD_H + GAP);
-        (x, y)
-    }
+    let x = start_x + col as f32 * (CARD_W + GAP);
+    let y = start_y + row as f32 * (CARD_H + GAP);
+    (x, y)
+}
 
     fn card_at(&self, ctx: &mut Context, mx: f32, my: f32) -> Option<usize> {
         for i in 0..self.cards.len() {
@@ -272,7 +318,7 @@ impl Game {
         }
     }
 
-    fn draw_card(&self, ctx: &mut Context, canvas: &mut Canvas, card: &Card, x: f32, y: f32) -> GameResult {
+ fn draw_card(&self, ctx: &mut Context, canvas: &mut Canvas, card: &Card, x: f32, y: f32) -> GameResult {
         let (scale_x, showing_front) = match card.state {
             CardState::Hidden => (1.0, false),
             CardState::Flipping(t) => ((1.0 - 2.0 * t).abs(), t > 0.5),
@@ -318,28 +364,51 @@ impl Game {
         }
         Ok(())
     }
-
-    fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+   fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        let (w, h) = ctx.gfx.drawable_size();
+        
+        // 绘制背景图（保持不变）
+        if let Some(bg) = &self.background_game {
+            let scale_x = w / bg.width() as f32;
+            let scale_y = h / bg.height() as f32;
+            canvas.draw(
+                bg,
+                DrawParam::new()
+                    .dest([w / 2.0, h / 2.0])
+                    .offset([0.5, 0.5])
+                    .scale([scale_x, scale_y])
+            );
+        } else {
+            let bg_rect = Mesh::new_rectangle(
+                ctx,
+                DrawMode::fill(),
+                Rect::new(0.0, 0.0, w, h),
+                Color::from_rgb(30, 30, 40)
+            )?;
+            canvas.draw(&bg_rect, DrawParam::new());
+        }
+        
+        // ✅ 绘制卡牌
         for (i, card) in self.cards.iter().enumerate() {
             let (x, y) = self.card_position(ctx, i);
             self.draw_card(ctx, canvas, card, x, y)?;
         }
 
+        // ✅ 修改这里：顶部信息文字改成黑色
         let info = Text::new(format!(
             "Moves: {}  Matches: {}/{}  Time: {}",
             self.moves, self.matched, self.difficulty.pair_count(), Self::format_time(self.elapsed)
         ));
-        canvas.draw(&info, DrawParam::new().dest([20.0, 20.0]).color(Color::WHITE));
+        canvas.draw(&info, DrawParam::new().dest([20.0, 20.0]).color(Color::BLACK));  // ← 改成黑色
 
+        // ✅ 修改这里：提示消息改成黑色
         let msg = Text::new(self.message.as_str());
-        canvas.draw(&msg, DrawParam::new().dest([20.0, 60.0]).color(Color::YELLOW));
+        canvas.draw(&msg, DrawParam::new().dest([20.0, 60.0]).color(Color::BLACK));  // ← 改成黑色
 
-        // 暂停和退出按钮
-        let (w, _h) = ctx.gfx.drawable_size();
+        // ✅ 按钮文字改成黑色
         let btn_w = 80.0;
         let btn_h = 30.0;
 
-        // 暂停按钮（右上角）
         let pause_x = w - btn_w - 20.0;
         let pause_y = 20.0;
         let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
@@ -348,9 +417,8 @@ impl Game {
         canvas.draw(&Text::new("Pause"), DrawParam::new()
             .dest([pause_x + btn_w / 2.0, pause_y + btn_h / 2.0])
             .offset([0.5, 0.5])
-            .color(Color::WHITE));
+            .color(Color::BLACK));  // ← 改成黑色
 
-        // 退出按钮（暂停按钮下方）
         let exit_y = pause_y + btn_h + 10.0;
         let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(231, 76, 60))?;
@@ -358,11 +426,10 @@ impl Game {
         canvas.draw(&Text::new("Exit"), DrawParam::new()
             .dest([pause_x + btn_w / 2.0, exit_y + btn_h / 2.0])
             .offset([0.5, 0.5])
-            .color(Color::WHITE));
+            .color(Color::BLACK));  // ← 改成黑色
 
         Ok(())
     }
-
     fn draw_paused(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         // 先绘制游戏画面
         self.draw_game(ctx, canvas)?;

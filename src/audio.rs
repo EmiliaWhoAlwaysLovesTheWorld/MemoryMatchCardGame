@@ -16,19 +16,13 @@ impl BgmPlayer {
         let (stream, stream_handle) = OutputStream::try_default()?;
         let sink = Sink::try_new(&stream_handle)?;
 
-        // 尝试多个路径
+        // 优先当前目录下 audio 文件夹
         let mut music_path = PathBuf::from("audio");
         music_path.push(BGM_FILE);
         
+        // 当前目录不存在则尝试上级目录的 audio
         if !music_path.exists() {
-            // 尝试备用路径（你的项目有两层目录）
-            music_path = PathBuf::from("new_card_game/audio");
-            music_path.push(BGM_FILE);
-        }
-        
-        if !music_path.exists() {
-            // 尝试绝对路径
-            music_path = PathBuf::from(r"C:\Users\15678\Desktop\rust\new_card_game\new_card_game\audio");
+            music_path = PathBuf::from("../audio");
             music_path.push(BGM_FILE);
         }
         
