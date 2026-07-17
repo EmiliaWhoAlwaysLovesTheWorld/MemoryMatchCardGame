@@ -1,8 +1,23 @@
 //! 主菜单
 
 use crate::difficulty::{Difficulty, DIFFICULTIES};
-use ggez::graphics::{Canvas, Color, DrawMode, DrawParam, Mesh, Rect, Text};
+use ggez::graphics::{Canvas, Color, DrawMode, DrawParam, Image, Mesh, Rect, Text};
 use ggez::{Context, GameResult};
+
+// 加载菜单背景图
+fn load_menu_background(ctx: &mut Context) -> Option<Image> {
+    let image_data = include_bytes!("menu_background.png");
+    match Image::from_bytes(ctx, image_data) {
+        Ok(img) => {
+            println!("✅ 菜单背景图加载成功");
+            Some(img)
+        }
+        Err(e) => {
+            println!("❌ 菜单背景图加载失败: {}", e);
+            None
+        }
+    }
+}
 
 /// 菜单操作类型
 #[derive(Debug)]
@@ -20,34 +35,42 @@ const MENU_BTN_GAP: f32 = 25.0;
 
 pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let (w, h) = ctx.gfx.drawable_size();
-    // 计算缩放比例，以宽度为准自适应
     let scale = w / BASE_W;
 
-    // 所有UI尺寸乘以缩放系数
+    // ✅ 绘制菜单背景图
+    let menu_bg = load_menu_background(ctx);
+    if let Some(bg) = menu_bg {
+        let scale_x = w / bg.width() as f32;
+        let scale_y = h / bg.height() as f32;
+        canvas.draw(
+            &bg,
+            DrawParam::new()
+                .dest([w / 2.0, h / 2.0])
+                .offset([0.5, 0.5])
+                .scale([scale_x, scale_y])
+        );
+    }
+
     let btn_w = MENU_BTN_W * scale;
     let btn_h = MENU_BTN_H * scale;
     let btn_gap = MENU_BTN_GAP * scale;
     let start_x = (w - btn_w) / 2.0;
     let start_y = h * 0.3;
 
-    // 标题，文字缩放同步乘窗口比例
     let title = Text::new("Memory Match");
     canvas.draw(&title, DrawParam::new()
-        .dest([w / 2.0-100.0, h * 0.15])
+        .dest([w / 2.0 - 100.0, h * 0.15])
         .offset([0.5, 0.5])
         .scale([2.0 * scale, 2.0 * scale])
         .color(Color::WHITE));
 
-    // 难度按钮
     for (i, &diff) in DIFFICULTIES.iter().enumerate() {
         let x = start_x;
         let y = start_y + i as f32 * (btn_h + btn_gap);
 
-        // 自适应大小按钮背景
         let rect = Mesh::new_rectangle(ctx, DrawMode::fill(), Rect::new(0.0, 0.0, btn_w, btn_h), diff.color())?;
         canvas.draw(&rect, DrawParam::new().dest([x, y]));
 
-        // 按钮文字同步缩放
         let label = Text::new(format!("{} ({})", diff.name(), diff.pair_count()));
         canvas.draw(&label, DrawParam::new()
             .dest([x + btn_w / 2.0, y + btn_h / 2.0])
@@ -56,7 +79,6 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             .color(Color::BLACK));
     }
 
-    // 排行榜按钮
     let leaderboard_y = start_y + DIFFICULTIES.len() as f32 * (btn_h + btn_gap) + 20.0 * scale;
     let leaderboard_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
         Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(153, 196, 210))?;
@@ -80,7 +102,6 @@ pub fn handle_menu_click(w: f32, h: f32, x: f32, y: f32) -> Option<MenuAction> {
     let start_x = (w - btn_w) / 2.0;
     let start_y = h * 0.3;
 
-    // 难度按钮点击检测
     for (i, &diff) in DIFFICULTIES.iter().enumerate() {
         let btn_x = start_x;
         let btn_y = start_y + i as f32 * (btn_h + btn_gap);
@@ -90,7 +111,6 @@ pub fn handle_menu_click(w: f32, h: f32, x: f32, y: f32) -> Option<MenuAction> {
         }
     }
 
-    // 排行榜按钮点击检测
     let leaderboard_y = start_y + DIFFICULTIES.len() as f32 * (btn_h + btn_gap) + 20.0 * scale;
     if x >= start_x && x < start_x + btn_w && y >= leaderboard_y && y < leaderboard_y + btn_h {
         return Some(MenuAction::ViewLeaderboard);
