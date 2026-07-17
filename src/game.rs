@@ -10,6 +10,7 @@ use ggez::graphics::{Canvas, Color, DrawMode, DrawParam, Image, Mesh, Rect, Text
 use ggez::{Context, GameResult};
 use std::collections::HashMap;
 use std::time::Instant;
+use crate::audio::BgmPlayer;
 
 pub enum GameState {
     Menu,
@@ -48,11 +49,27 @@ pub struct Game {
     input_buffer: String,
     leaderboard_type: LeaderboardType,
     leaderboard_view_only: bool,
+    bgm: Option<BgmPlayer>,
 }
 
 impl Game {
     pub fn new(ctx: &mut Context) -> GameResult<Self> {
+        println!("[GAME] 游戏初始化开始");
         let back_image = load_back_image(ctx)?;
+        println!("[GAME] 卡牌背景图加载完成");
+
+        // 加载背景音乐（rodio 不需要 ctx）
+        println!("[GAME] 准备加载BGM");
+        let bgm = match crate::audio::BgmPlayer::new() {
+            Ok(player) => {
+                println!("[GAME] ✅ BGM加载完毕，自动循环播放");
+                Some(player)
+            }
+            Err(e) => {
+                eprintln!("[WARN] 背景音乐加载失败: {}", e);
+                None
+            }
+        };
 
         Ok(Game {
             state: GameState::Menu,
@@ -72,9 +89,9 @@ impl Game {
             input_buffer: String::new(),
             leaderboard_type: LeaderboardType::Moves,
             leaderboard_view_only: false,
+            bgm,
         })
     }
-
     pub fn start_game(&mut self, ctx: &mut Context, diff: Difficulty) -> GameResult {
         use rand::seq::SliceRandom;
 
@@ -106,25 +123,31 @@ impl Game {
 
         Ok(())
     }
-
-    fn toggle_pause(&mut self) {
-        match self.state {
-            GameState::Playing => {
-                // 暂停时保存当前时间
-                if let Some(start) = self.start_time {
-                    self.elapsed = start.elapsed().as_secs_f32();
-                }
-                self.state = GameState::Paused;
+   fn toggle_pause(&mut self) {  // ← 注意：已经是 &mut self
+    match self.state {
+        GameState::Playing => {
+            // 暂停时保存当前时间 + 暂停音乐
+            if let Some(start) = self.start_time {
+                self.elapsed = start.elapsed().as_secs_f32();
             }
-            GameState::Paused => {
-                // 恢复时重置开始时间
-                self.start_time = Some(Instant::now());
-                self.state = GameState::Playing;
+            // ✅ 修复：使用 &mut 引用
+            if let Some(bgm) = &mut self.bgm {
+                bgm.pause();
             }
-            _ => {}
+            self.state = GameState::Paused;
         }
+        GameState::Paused => {
+            // 恢复时重置开始时间 + 恢复音乐
+            self.start_time = Some(Instant::now());
+            // ✅ 修复：使用 &mut 引用
+            if let Some(bgm) = &mut self.bgm {
+                bgm.resume();
+            }
+            self.state = GameState::Playing;
+        }
+        _ => {}
     }
-
+}
     fn card_position(&self, ctx: &mut Context, index: usize) -> (f32, f32) {
         let (w, _h) = ctx.gfx.drawable_size();
         let cols = self.difficulty.cols();
