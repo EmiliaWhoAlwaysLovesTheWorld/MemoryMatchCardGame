@@ -52,7 +52,7 @@ fn load_background_image(ctx: &mut Context) -> Option<Image> {
 /// 加载排行榜背景图
 fn load_leaderboard_background(ctx: &mut Context) -> Option<Image> {
     // 从 resources/images/ 目录加载排行榜背景图
-    let image_data = include_bytes!("../resources/images/rankingbg.png");
+    let image_data = include_bytes!("../resources/images/rankingbg1.png");
     match Image::from_bytes(ctx, image_data) {
         Ok(img) => {
             Some(img)
@@ -513,7 +513,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let hint_width = hint.measure(ctx)?.x;
         canvas.draw(&hint, DrawParam::new()
             .dest([(w - hint_width) / 2.0, h / 2.0 + 60.0])
-            .color(Color::new(0.3, 0.25, 0.22, 1.0)));
+            .color(Color::from_rgb(143,124,95)));
 
         Ok(())
     }
@@ -539,7 +539,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             .dest([w / 2.0, h / 2.0 - 60.0 * scale])
             .offset([0.5, 0.5])
             .scale([2.0 * scale, 2.0 * scale])
-            .color(Color::WHITE));
+            .color( Color::from_rgb( 20 ,40 , 60 ) ));
 
         // 重玩按钮尺寸全部乘缩放
         let btn_w = 180.0 * scale;
@@ -658,13 +658,13 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         );
     }
 
-    // 标题（使用宽度计算实现精确居中）
+    // 标题（使用宽度计算实现精确居中，深色背景改为深色）
     let title = Text::new("Ranking");
     let title_width = title.measure(ctx)?.x * 2.0 * scale;
     canvas.draw(&title, DrawParam::new()
         .dest([(w - title_width) / 2.0, 50.0 * scale])
         .scale([2.0 * scale, 2.0 * scale])
-        .color(Color::WHITE));
+        .color( Color :: WHITE ));
 
     // 当前榜单信息文本（如 "Easy - By Moves"）
     let type_name = match self.leaderboard_type {
@@ -677,7 +677,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     canvas.draw(&subtitle, DrawParam::new()
         .dest([(w - subtitle_width) / 2.0, subtitle_y])
         .scale([1.3 * scale, 1.3 * scale])
-        .color(self.difficulty.color()));
+        .color( self . difficulty .color ()));
 
     // view-only模式下不绘制切换按钮，表格位置上移
     let row_start_y = if self.leaderboard_view_only {
@@ -698,7 +698,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             let bg_color = if is_selected {
                 diff.color()
             } else {
-                Color::from_rgb(50, 50, 60)
+                Color::from_rgb(70, 70, 80)
             };
             let rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
                 Rect::new(0.0, 0.0, diff_btn_w, diff_btn_h), bg_color)?;
@@ -711,7 +711,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             canvas.draw(&label, DrawParam::new()
                 .dest([x + (diff_btn_w - label_w) / 2.0, diff_y + (diff_btn_h - label_h) / 2.0])
                 .scale([scale, scale])
-                .color(if is_selected { Color::BLACK } else { Color::WHITE }));
+                .color( if is_selected {Color :: BLACK }else {Color :: WHITE }));
         }
 
         // 步数榜/时间榜切换按钮
@@ -729,7 +729,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let moves_bg = if moves_selected {
             diff_color
         } else {
-            Color::from_rgb(50, 50, 60)
+            Color::from_rgb(70,70, 80)  // 未选中时使用浅灰色背景
         };
         let moves_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, type_btn_w, type_btn_h), moves_bg)?;
@@ -741,7 +741,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         canvas.draw(&moves_text, DrawParam::new()
             .dest([moves_x + (type_btn_w - moves_text_w) / 2.0, type_y + (type_btn_h - moves_text_h) / 2.0])
             .scale([scale, scale])
-            .color(if moves_selected { Color::BLACK } else { Color::WHITE }));
+            .color( if moves_selected {Color :: BLACK }else {Color :: WHITE }));
 
         // 时间榜按钮（选中时使用难度颜色）
         let time_x = type_start_x + type_btn_w + type_btn_gap;
@@ -749,7 +749,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let time_bg = if time_selected {
             diff_color
         } else {
-            Color::from_rgb(50, 50, 60)
+            Color::from_rgb(70,70, 80)  // 未选中时使用浅灰色背景
         };
         let time_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, type_btn_w, type_btn_h), time_bg)?;
@@ -761,7 +761,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         canvas.draw(&time_text, DrawParam::new()
             .dest([time_x + (type_btn_w - time_text_w) / 2.0, type_y + (type_btn_h - time_text_h) / 2.0])
             .scale([scale, scale])
-            .color(if time_selected { Color::BLACK } else { Color::WHITE }));
+            .color( if time_selected {Color :: BLACK }else {Color :: WHITE }));
 
         type_y + type_btn_h + 20.0 * scale
     };
@@ -776,6 +776,9 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let col_name = table_x + 100.0 * scale;
     let col_moves = table_x + 270.0 * scale;
     let col_time = table_x + 330.0 * scale;
+
+
+    
 
     // 表头文字加缩放
     canvas.draw(&Text::new("Rank"), DrawParam::new()
@@ -804,10 +807,10 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     for (i, record) in records.iter().enumerate() {
         let y = row_start_y + row_height + i as f32 * row_height;
         let rank_color = match i {
-            0 => Color::from_rgb(255, 215, 0),
-            1 => Color::from_rgb(192, 192, 192),
-            2 => Color::from_rgb(205, 127, 50),
-            _ => Color::WHITE,
+            0 => Color::from_rgb(255, 165, 0), 
+            1 => Color::from_rgb(100, 100, 100), 
+            2 => Color::from_rgb(139, 90, 43), 
+            _ => Color::from_rgb(40, 60, 80), 
         };
 
         // 排名
@@ -851,7 +854,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     canvas.draw(&return_hint, DrawParam::new()
         .dest([(w - return_hint_width) / 2.0, h - 80.0 * scale])
         .scale([scale, scale])
-        .color(Color::YELLOW));
+        .color(Color::from_rgb(143,124,95)));
 
     Ok(())
 }
