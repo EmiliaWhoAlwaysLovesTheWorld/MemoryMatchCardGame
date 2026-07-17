@@ -57,12 +57,6 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let start_x = (w - btn_w) / 2.0;
     let start_y = h * 0.3;
 
-    let title = Text::new("Memory Match");
-    canvas.draw(&title, DrawParam::new()
-        .dest([w / 2.0 - 100.0, h * 0.15])
-        .offset([0.5, 0.5])
-        .scale([2.0 * scale, 2.0 * scale])
-        .color(Color::WHITE));
 
     for (i, &diff) in DIFFICULTIES.iter().enumerate() {
         let x = start_x;
