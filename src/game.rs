@@ -364,123 +364,86 @@ impl Game {
         }
         Ok(())
     }
-<<<<<<< HEAD
-   fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
-        let (w, h) = ctx.gfx.drawable_size();
-        
-        // 绘制背景图（保持不变）
-        if let Some(bg) = &self.background_game {
-            let scale_x = w / bg.width() as f32;
-            let scale_y = h / bg.height() as f32;
-            canvas.draw(
-                bg,
-                DrawParam::new()
-                    .dest([w / 2.0, h / 2.0])
-                    .offset([0.5, 0.5])
-                    .scale([scale_x, scale_y])
-            );
-        } else {
-            let bg_rect = Mesh::new_rectangle(
-                ctx,
-                DrawMode::fill(),
-                Rect::new(0.0, 0.0, w, h),
-                Color::from_rgb(30, 30, 40)
-            )?;
-            canvas.draw(&bg_rect, DrawParam::new());
-        }
-        
-        // ✅ 绘制卡牌
-=======
-
-    fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
-        let (win_w, _win_h) = ctx.gfx.drawable_size();
-        const BASE_W: f32 = 1024.0;
-        let scale = win_w / BASE_W;
-
->>>>>>> fcd3fec34412f58ffe6f85952cd50dad1b56437d
-        for (i, card) in self.cards.iter().enumerate() {
-            let (x, y) = self.card_position(ctx, i);
-            self.draw_card(ctx, canvas, card, x, y)?;
-        }
-
-<<<<<<< HEAD
-        // ✅ 修改这里：顶部信息文字改成黑色
-=======
-        // 游戏信息文字，乘scale放大
->>>>>>> fcd3fec34412f58ffe6f85952cd50dad1b56437d
-        let info = Text::new(format!(
-            "Moves: {}  Matches: {}/{}  Time: {}",
-            self.moves, self.matched, self.difficulty.pair_count(), Self::format_time(self.elapsed)
-        ));
-<<<<<<< HEAD
-        canvas.draw(&info, DrawParam::new().dest([20.0, 20.0]).color(Color::BLACK));  // ← 改成黑色
-=======
-        canvas.draw(&info, DrawParam::new()
-            .dest([20.0 * scale, 20.0 * scale])
-            .scale([scale, scale])
-            .color(Color::WHITE));
->>>>>>> fcd3fec34412f58ffe6f85952cd50dad1b56437d
-
-        // ✅ 修改这里：提示消息改成黑色
-        let msg = Text::new(self.message.as_str());
-<<<<<<< HEAD
-        canvas.draw(&msg, DrawParam::new().dest([20.0, 60.0]).color(Color::BLACK));  // ← 改成黑色
-
-        // ✅ 按钮文字改成黑色
-        let btn_w = 80.0;
-        let btn_h = 30.0;
-
-        let pause_x = w - btn_w - 20.0;
-        let pause_y = 20.0;
-=======
-        canvas.draw(&msg, DrawParam::new()
-            .dest([20.0 * scale, 60.0 * scale])
-            .scale([scale, scale])
-            .color(Color::YELLOW));
-
-        // 暂停和退出按钮尺寸同步缩放
-        let (w, _h) = ctx.gfx.drawable_size();
-        let btn_w = 80.0 * scale;
-        let btn_h = 30.0 * scale;
-        let btn_offset = 20.0 * scale;
-        let gap_10 = 10.0 * scale;
-
-        // 暂停按钮（右上角）
-        let pause_x = w - btn_w - btn_offset;
-        let pause_y = btn_offset;
->>>>>>> fcd3fec34412f58ffe6f85952cd50dad1b56437d
-        let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-            Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(100, 149, 237))?;
-        canvas.draw(&pause_rect, DrawParam::new().dest([pause_x, pause_y]));
-        canvas.draw(&Text::new("Pause"), DrawParam::new()
-            .dest([pause_x + btn_w / 2.0, pause_y + btn_h / 2.0])
-            .offset([0.5, 0.5])
-<<<<<<< HEAD
-            .color(Color::BLACK));  // ← 改成黑色
-
-        let exit_y = pause_y + btn_h + 10.0;
-=======
-            .scale([scale, scale])
-            .color(Color::WHITE));
-
-        // 退出按钮（暂停按钮下方）
-        let exit_y = pause_y + btn_h + gap_10;
->>>>>>> fcd3fec34412f58ffe6f85952cd50dad1b56437d
-        let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-            Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(231, 76, 60))?;
-        canvas.draw(&exit_rect, DrawParam::new().dest([pause_x, exit_y]));
-        canvas.draw(&Text::new("Exit"), DrawParam::new()
-            .dest([pause_x + btn_w / 2.0, exit_y + btn_h / 2.0])
-            .offset([0.5, 0.5])
-<<<<<<< HEAD
-            .color(Color::BLACK));  // ← 改成黑色
-=======
-            .scale([scale, scale])
-            .color(Color::WHITE));
->>>>>>> fcd3fec34412f58ffe6f85952cd50dad1b56437d
-
-        Ok(())
+fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+    let (w, h) = ctx.gfx.drawable_size();
+    const BASE_W: f32 = 1024.0;
+    let scale = w / BASE_W;
+    
+    // 绘制背景图
+    if let Some(bg) = &self.background_game {
+        let scale_x = w / bg.width() as f32;
+        let scale_y = h / bg.height() as f32;
+        canvas.draw(
+            bg,
+            DrawParam::new()
+                .dest([w / 2.0, h / 2.0])
+                .offset([0.5, 0.5])
+                .scale([scale_x, scale_y])
+        );
+    } else {
+        let bg_rect = Mesh::new_rectangle(
+            ctx,
+            DrawMode::fill(),
+            Rect::new(0.0, 0.0, w, h),
+            Color::from_rgb(30, 30, 40)
+        )?;
+        canvas.draw(&bg_rect, DrawParam::new());
     }
+    
+    // 绘制卡牌
+    for (i, card) in self.cards.iter().enumerate() {
+        let (x, y) = self.card_position(ctx, i);
+        self.draw_card(ctx, canvas, card, x, y)?;
+    }
+
+    // 顶部信息文字（黑色，带缩放）
+    let info = Text::new(format!(
+        "Moves: {}  Matches: {}/{}  Time: {}",
+        self.moves, self.matched, self.difficulty.pair_count(), Self::format_time(self.elapsed)
+    ));
+    canvas.draw(&info, DrawParam::new()
+        .dest([20.0 * scale, 20.0 * scale])
+        .scale([scale, scale])
+        .color(Color::BLACK));
+
+    // 提示消息（黑色，带缩放）
+    let msg = Text::new(self.message.as_str());
+    canvas.draw(&msg, DrawParam::new()
+        .dest([20.0 * scale, 60.0 * scale])
+        .scale([scale, scale])
+        .color(Color::BLACK));
+
+    // 暂停和退出按钮（带缩放）
+    let btn_w = 80.0 * scale;
+    let btn_h = 30.0 * scale;
+    let btn_offset = 20.0 * scale;
+    let gap_10 = 10.0 * scale;
+
+    // 暂停按钮（右上角）
+    let pause_x = w - btn_w - btn_offset;
+    let pause_y = btn_offset;
+    let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(100, 149, 237))?;
+    canvas.draw(&pause_rect, DrawParam::new().dest([pause_x, pause_y]));
+    canvas.draw(&Text::new("Pause"), DrawParam::new()
+        .dest([pause_x + btn_w / 2.0, pause_y + btn_h / 2.0])
+        .offset([0.5, 0.5])
+        .scale([scale, scale])
+        .color(Color::BLACK));
+
+    // 退出按钮（暂停按钮下方）
+    let exit_y = pause_y + btn_h + gap_10;
+    let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(231, 76, 60))?;
+    canvas.draw(&exit_rect, DrawParam::new().dest([pause_x, exit_y]));
+    canvas.draw(&Text::new("Exit"), DrawParam::new()
+        .dest([pause_x + btn_w / 2.0, exit_y + btn_h / 2.0])
+        .offset([0.5, 0.5])
+        .scale([scale, scale])
+        .color(Color::BLACK));
+
+    Ok(())
+}
     fn draw_paused(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         // 先绘制游戏画面
         self.draw_game(ctx, canvas)?;
