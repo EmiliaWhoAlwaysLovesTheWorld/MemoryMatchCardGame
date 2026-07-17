@@ -6,10 +6,10 @@ use ggez::{Context, GameResult};
 
 // 加载菜单背景图
 fn load_menu_background(ctx: &mut Context) -> Option<Image> {
-    let image_data = include_bytes!("menu_background.png");
+    // 从 resources/images/ 目录加载新的背景图
+    let image_data = include_bytes!("../resources/images/mainmenubg.png");
     match Image::from_bytes(ctx, image_data) {
         Ok(img) => {
-            println!("✅ 菜单背景图加载成功");
             Some(img)
         }
         Err(e) => {
@@ -57,12 +57,13 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let start_x = (w - btn_w) / 2.0;
     let start_y = h * 0.3;
 
-    let title = Text::new("Memory Match");
-    canvas.draw(&title, DrawParam::new()
-        .dest([w / 2.0 - 100.0, h * 0.15])
-        .offset([0.5, 0.5])
-        .scale([2.0 * scale, 2.0 * scale])
-        .color(Color::WHITE));
+    // 背景图自带标题了，不需要这一段了
+    // let title = Text::new("Memory Match");
+    // canvas.draw(&title, DrawParam::new()
+    //     .dest([w / 2.0 - 100.0, h * 0.15])
+    //     .offset([0.5, 0.5])
+    //     .scale([2.0 * scale, 2.0 * scale])
+    //     .color(Color::WHITE));
 
     for (i, &diff) in DIFFICULTIES.iter().enumerate() {
         let x = start_x;
@@ -72,22 +73,26 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         canvas.draw(&rect, DrawParam::new().dest([x, y]));
 
         let label = Text::new(format!("{} ({})", diff.name(), diff.pair_count()));
+        let label_size = label.measure(ctx)?;
+        let label_w = label_size.x * scale;
+        let label_h = label_size.y * scale;
         canvas.draw(&label, DrawParam::new()
-            .dest([x + btn_w / 2.0, y + btn_h / 2.0])
-            .offset([0.5, 0.5])
+            .dest([x + (btn_w - label_w) / 2.0, y + (btn_h - label_h) / 2.0])
             .scale([scale, scale])
             .color(Color::BLACK));
     }
 
     let leaderboard_y = start_y + DIFFICULTIES.len() as f32 * (btn_h + btn_gap) + 20.0 * scale;
     let leaderboard_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(153, 196, 210))?;
+        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgba(153, 196, 210,200))?;
     canvas.draw(&leaderboard_rect, DrawParam::new().dest([start_x, leaderboard_y]));
 
     let leaderboard_label = Text::new("Ranking");
+    let leaderboard_label_size = leaderboard_label.measure(ctx)?;
+    let leaderboard_label_w = leaderboard_label_size.x * scale;
+    let leaderboard_label_h = leaderboard_label_size.y * scale;
     canvas.draw(&leaderboard_label, DrawParam::new()
-        .dest([start_x + btn_w / 2.0, leaderboard_y + btn_h / 2.0])
-        .offset([0.5, 0.5])
+        .dest([start_x + (btn_w - leaderboard_label_w) / 2.0, leaderboard_y + (btn_h - leaderboard_label_h) / 2.0])
         .scale([scale, scale])
         .color(Color::BLACK));
 
