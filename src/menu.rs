@@ -57,6 +57,7 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let start_x = (w - btn_w) / 2.0;
     let start_y = h * 0.3;
 
+
     // 背景图自带标题了，不需要这一段了
     // let title = Text::new("Memory Match");
     // canvas.draw(&title, DrawParam::new()
@@ -64,6 +65,7 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     //     .offset([0.5, 0.5])
     //     .scale([2.0 * scale, 2.0 * scale])
     //     .color(Color::WHITE));
+
 
     for (i, &diff) in DIFFICULTIES.iter().enumerate() {
         let x = start_x;
