@@ -49,9 +49,13 @@ impl Difficulty {
 
     pub fn color(&self) -> ggez::graphics::Color {
         match self {
-            Difficulty::Easy => ggez::graphics::Color::from_rgb(46, 204, 113),   // Green
-            Difficulty::Medium => ggez::graphics::Color::from_rgb(241, 196, 15), // Yellow
-            Difficulty::Hard => ggez::graphics::Color::from_rgb(231, 76, 60),   // Red
+            
+            Difficulty::Easy => ggez::graphics::Color::from_rgba(170, 253, 220,200),   // Green
+            Difficulty::Medium => ggez::graphics::Color::from_rgba(246, 235, 145,200), // Yellow
+            Difficulty::Hard => ggez::graphics::Color::from_rgba(254, 179, 171,200),   // Red
+            // Difficulty::Easy => ggez::graphics::Color::from_rgb(46, 204, 113),   // Green
+            // Difficulty::Medium => ggez::graphics::Color::from_rgb(241, 196, 15), // Yellow
+            // Difficulty::Hard => ggez::graphics::Color::from_rgb(231, 76, 60),   // Red
         }
     }
 }

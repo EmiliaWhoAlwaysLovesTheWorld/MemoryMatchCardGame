@@ -7,6 +7,11 @@
         "time_secs": 18.805288
       },
       {
+        "name": "oiiai",
+        "moves": 12,
+        "time_secs": 31.869612
+      },
+      {
         "name": "1",
         "moves": 12,
         "time_secs": 72.00852
@@ -20,15 +25,24 @@
         "name": "177",
         "moves": 13,
         "time_secs": 24.784348
-      },
+      }
+    ],
+    "Medium_moves": [
       {
-        "name": "kk",
-        "moves": 13,
-        "time_secs": 25.756126
+        "name": "oiiaiooiiiai",
+        "moves": 20,
+        "time_secs": 46.509544
       }
     ]
   },
   "time_records": {
+    "Medium_time": [
+      {
+        "name": "oiiaiooiiiai",
+        "moves": 20,
+        "time_secs": 46.509544
+      }
+    ],
     "Easy_time": [
       {
         "name": "1",

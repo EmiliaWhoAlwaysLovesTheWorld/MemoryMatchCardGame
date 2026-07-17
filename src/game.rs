@@ -48,6 +48,21 @@ fn load_background_image(ctx: &mut Context) -> Option<Image> {
     println!("⚠️ 找不到游戏背景图，使用默认颜色");
     None
 }
+
+/// 加载排行榜背景图
+fn load_leaderboard_background(ctx: &mut Context) -> Option<Image> {
+    // 从 resources/images/ 目录加载排行榜背景图
+    let image_data = include_bytes!("../resources/images/rankingbg.png");
+    match Image::from_bytes(ctx, image_data) {
+        Ok(img) => {
+            Some(img)
+        }
+        Err(e) => {
+            println!("❌ 排行榜背景图加载失败: {}", e);
+            None
+        }
+    }
+}
 pub enum GameState {
     Menu,
     Playing,
@@ -69,7 +84,8 @@ pub struct Game {
     cards: Vec<Card>,
     images: HashMap<usize, Image>,
     back_image: Image,
-    background_game: Option<Image>,  // ← 新增：游戏界面背景图
+    background_game: Option<Image>,  // ← 游戏界面背景图
+    background_leaderboard: Option<Image>,  // ← 排行榜界面背景图
     first_pick: Option<usize>,
     second_pick: Option<usize>,
     wait_timer: f32,
@@ -103,6 +119,14 @@ impl Game {
             println!("[GAME] ⚠️ 使用默认背景");
         }
 
+        // ✅ 加载排行榜界面的背景图（缓存，只加载一次）
+        let background_leaderboard = load_leaderboard_background(ctx);
+        if background_leaderboard.is_some() {
+            println!("[GAME] ✅ 排行榜背景图加载成功");
+        } else {
+            println!("[GAME] ⚠️ 排行榜背景图加载失败，使用默认背景");
+        }
+
         // 加载背景音乐
         println!("[GAME] 准备加载BGM");
         let bgm = match crate::audio::BgmPlayer::new() {
@@ -122,7 +146,8 @@ impl Game {
             cards: Vec::new(),
             images: HashMap::new(),
             back_image,
-            background_game,  // ← 存储背景图
+            background_game,  // ← 存储游戏背景图
+            background_leaderboard,  // ← 存储排行榜背景图
             first_pick: None,
             second_pick: None,
             wait_timer: 0.0,
@@ -183,8 +208,11 @@ impl Game {
             self.state = GameState::Paused;
         }
         GameState::Paused => {
-            // 恢复时重置开始时间 + 恢复音乐
-            self.start_time = Some(Instant::now());
+            // 恢复时调整开始时间，使其包含暂停前的已流逝时间
+            // 这样 start.elapsed() 就能正确计算总游戏时间
+            let now = Instant::now();
+            let adjusted_start = now - std::time::Duration::from_secs_f32(self.elapsed);
+            self.start_time = Some(adjusted_start);
             // ✅ 修复：使用 &mut 引用
             if let Some(bgm) = &mut self.bgm {
                 bgm.resume();
@@ -423,22 +451,28 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let pause_x = w - btn_w - btn_offset;
     let pause_y = btn_offset;
     let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(100, 149, 237))?;
+        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgba(167,236,240,200))?;
     canvas.draw(&pause_rect, DrawParam::new().dest([pause_x, pause_y]));
-    canvas.draw(&Text::new("Pause"), DrawParam::new()
-        .dest([pause_x + btn_w / 2.0, pause_y + btn_h / 2.0])
-        .offset([0.5, 0.5])
+    let pause_text = Text::new("Pause");
+    let pause_text_size = pause_text.measure(ctx)?;
+    let pause_text_w = pause_text_size.x * scale;
+    let pause_text_h = pause_text_size.y * scale;
+    canvas.draw(&pause_text, DrawParam::new()
+        .dest([pause_x + (btn_w - pause_text_w) / 2.0, pause_y + (btn_h - pause_text_h) / 2.0])
         .scale([scale, scale])
         .color(Color::BLACK));
 
     // 退出按钮（暂停按钮下方）
     let exit_y = pause_y + btn_h + gap_10;
     let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(231, 76, 60))?;
+        Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgba(240,175,167,200))?;
     canvas.draw(&exit_rect, DrawParam::new().dest([pause_x, exit_y]));
-    canvas.draw(&Text::new("Exit"), DrawParam::new()
-        .dest([pause_x + btn_w / 2.0, exit_y + btn_h / 2.0])
-        .offset([0.5, 0.5])
+    let exit_text = Text::new("Exit");
+    let exit_text_size = exit_text.measure(ctx)?;
+    let exit_text_w = exit_text_size.x * scale;
+    let exit_text_h = exit_text_size.y * scale;
+    canvas.draw(&exit_text, DrawParam::new()
+        .dest([pause_x + (btn_w - exit_text_w) / 2.0, exit_y + (btn_h - exit_text_h) / 2.0])
         .scale([scale, scale])
         .color(Color::BLACK));
 
@@ -466,25 +500,19 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             Color::new(1.0, 1.0, 1.0, 0.5))?;
         canvas.draw(&white_overlay, DrawParam::new().dest([white_overlay_x, white_overlay_y]));
 
-        // 暂停文字
+        // 暂停文字（使用宽度计算实现精确居中）
         let pause_text = Text::new("Paused");
+        let pause_text_width = pause_text.measure(ctx)?.x * 3.0;
         canvas.draw(&pause_text, DrawParam::new()
-            .dest([w / 2.0-50.0, h / 2.0-30.0])
-            .offset([0.5, 0.5])
+            .dest([(w - pause_text_width) / 2.0, h / 2.0 - 30.0])
             .scale([3.0, 3.0])
             .color(Color::BLACK));
 
-        let pause_text2 = Text::new("Paused");
-        canvas.draw(&pause_text2, DrawParam::new()
-            .dest([w / 2.0-50.0, h / 2.0-30.0])
-            .offset([0.5, 0.5])
-            .scale([3.0, 3.0])
-            .color(Color::BLACK));
-        // 继续提示
+        // 继续提示（使用宽度计算实现精确居中）
         let hint = Text::new("Click anywhere to continue");
+        let hint_width = hint.measure(ctx)?.x;
         canvas.draw(&hint, DrawParam::new()
-            .dest([w / 2.0, h / 2.0 + 60.0])
-            .offset([0.5, 0.5])
+            .dest([(w - hint_width) / 2.0, h / 2.0 + 60.0])
             .color(Color::new(0.3, 0.25, 0.22, 1.0)));
 
         Ok(())
@@ -527,9 +555,12 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             Rect::new(0.0, 0.0, btn_w, btn_h),
             Color::from_rgb(46, 204, 113))?;
         canvas.draw(&replay_rect, DrawParam::new().dest([replay_x, btn_y]));
-        canvas.draw(&Text::new("Play Again"), DrawParam::new()
-            .dest([replay_x + btn_w / 2.0, btn_y + btn_h / 2.0])
-            .offset([0.5, 0.5])
+        let play_text = Text::new("Play Again");
+        let play_text_size = play_text.measure(ctx)?;
+        let play_text_w = play_text_size.x * scale;
+        let play_text_h = play_text_size.y * scale;
+        canvas.draw(&play_text, DrawParam::new()
+            .dest([replay_x + (btn_w - play_text_w) / 2.0, btn_y + (btn_h - play_text_h) / 2.0])
             .scale([scale, scale])
             .color(Color::WHITE));
 
@@ -539,9 +570,12 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             Rect::new(0.0, 0.0, btn_w, btn_h),
             Color::from_rgb(100, 149, 237))?;
         canvas.draw(&menu_rect, DrawParam::new().dest([menu_x, btn_y]));
-        canvas.draw(&Text::new("Back to Menu"), DrawParam::new()
-            .dest([menu_x + btn_w / 2.0, btn_y + btn_h / 2.0])
-            .offset([0.5, 0.5])
+        let menu_text = Text::new("Back to Menu");
+        let menu_text_size = menu_text.measure(ctx)?;
+        let menu_text_w = menu_text_size.x * scale;
+        let menu_text_h = menu_text_size.y * scale;
+        canvas.draw(&menu_text, DrawParam::new()
+            .dest([menu_x + (btn_w - menu_text_w) / 2.0, btn_y + (btn_h - menu_text_h) / 2.0])
             .scale([scale, scale])
             .color(Color::WHITE));
 
@@ -562,19 +596,19 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         Color::new(0.0, 0.0, 0.0, 0.7))?;
     canvas.draw(&overlay, DrawParam::new());
 
-    // 标题
+    // 标题（使用宽度计算实现精确居中）
     let title = Text::new("New Record!");
+    let title_width = title.measure(ctx)?.x * 2.5 * scale;
     canvas.draw(&title, DrawParam::new()
-        .dest([w / 2.0, h * 0.25])
-        .offset([0.5, 0.5])
+        .dest([(w - title_width) / 2.0, h * 0.25])
         .scale([2.5 * scale, 2.5 * scale])
         .color(Color::YELLOW));
 
-    // 成绩显示
+    // 成绩显示（使用宽度计算实现精确居中）
     let stats = Text::new(format!("Moves: {}\nTime: {}", self.moves, Self::format_time(self.elapsed)));
+    let stats_width = stats.measure(ctx)?.x * 1.5 * scale;
     canvas.draw(&stats, DrawParam::new()
-        .dest([w / 2.0, h * 0.35])
-        .offset([0.5, 0.5])
+        .dest([(w - stats_width) / 2.0, h * 0.35])
         .scale([1.5 * scale, 1.5 * scale])
         .color(Color::WHITE));
 
@@ -594,11 +628,11 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         .scale([1.2 * scale, 1.2 * scale])
         .color(Color::WHITE));
 
-    // 提示文字
+    // 提示文字（使用宽度计算实现精确居中）
     let hint = Text::new("Enter your name (max 16 chars)\nPress Enter to confirm");
+    let hint_width = hint.measure(ctx)?.x * scale;
     canvas.draw(&hint, DrawParam::new()
-        .dest([w / 2.0, h * 0.55])
-        .offset([0.5, 0.5])
+        .dest([(w - hint_width) / 2.0, h * 0.55])
         .scale([scale, scale])
         .color(Color::from_rgb(128, 128, 128)));
 
@@ -611,11 +645,24 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let scale = win_w / BASE_W;
     let (w, h) = ctx.gfx.drawable_size();
 
-    // 标题
+    // ✅ 绘制排行榜背景图（仿照菜单背景图逻辑）
+    if let Some(bg) = &self.background_leaderboard {
+        let scale_x = w / bg.width() as f32;
+        let scale_y = h / bg.height() as f32;
+        canvas.draw(
+            bg,
+            DrawParam::new()
+                .dest([w / 2.0, h / 2.0])
+                .offset([0.5, 0.5])
+                .scale([scale_x, scale_y])
+        );
+    }
+
+    // 标题（使用宽度计算实现精确居中）
     let title = Text::new("Ranking");
+    let title_width = title.measure(ctx)?.x * 2.0 * scale;
     canvas.draw(&title, DrawParam::new()
-        .dest([w / 2.0, 50.0 * scale])
-        .offset([0.5, 0.5])
+        .dest([(w - title_width) / 2.0, 50.0 * scale])
         .scale([2.0 * scale, 2.0 * scale])
         .color(Color::WHITE));
 
@@ -624,11 +671,11 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         LeaderboardType::Moves => "By Moves",
         LeaderboardType::Time => "By Time",
     };
-    let subtitle = format!("{} - {}", self.difficulty.name(), type_name);
+    let subtitle = Text::new(format!("{} - {}", self.difficulty.name(), type_name));
+    let subtitle_width = subtitle.measure(ctx)?.x * 1.3 * scale;
     let subtitle_y = 100.0 * scale;
-    canvas.draw(&Text::new(subtitle), DrawParam::new()
-        .dest([w / 2.0, subtitle_y])
-        .offset([0.5, 0.5])
+    canvas.draw(&subtitle, DrawParam::new()
+        .dest([(w - subtitle_width) / 2.0, subtitle_y])
         .scale([1.3 * scale, 1.3 * scale])
         .color(self.difficulty.color()));
 
@@ -658,9 +705,11 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             canvas.draw(&rect, DrawParam::new().dest([x, diff_y]));
 
             let label = Text::new(diff.name());
+            let label_size = label.measure(ctx)?;
+            let label_w = label_size.x * scale;
+            let label_h = label_size.y * scale;
             canvas.draw(&label, DrawParam::new()
-                .dest([x + diff_btn_w / 2.0, diff_y + diff_btn_h / 2.0])
-                .offset([0.5, 0.5])
+                .dest([x + (diff_btn_w - label_w) / 2.0, diff_y + (diff_btn_h - label_h) / 2.0])
                 .scale([scale, scale])
                 .color(if is_selected { Color::BLACK } else { Color::WHITE }));
         }
@@ -685,9 +734,12 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let moves_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, type_btn_w, type_btn_h), moves_bg)?;
         canvas.draw(&moves_rect, DrawParam::new().dest([moves_x, type_y]));
-        canvas.draw(&Text::new("By Moves"), DrawParam::new()
-            .dest([moves_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
-            .offset([0.5, 0.5])
+        let moves_text = Text::new("By Moves");
+        let moves_text_size = moves_text.measure(ctx)?;
+        let moves_text_w = moves_text_size.x * scale;
+        let moves_text_h = moves_text_size.y * scale;
+        canvas.draw(&moves_text, DrawParam::new()
+            .dest([moves_x + (type_btn_w - moves_text_w) / 2.0, type_y + (type_btn_h - moves_text_h) / 2.0])
             .scale([scale, scale])
             .color(if moves_selected { Color::BLACK } else { Color::WHITE }));
 
@@ -702,9 +754,12 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let time_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, type_btn_w, type_btn_h), time_bg)?;
         canvas.draw(&time_rect, DrawParam::new().dest([time_x, type_y]));
-        canvas.draw(&Text::new("By Time"), DrawParam::new()
-            .dest([time_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
-            .offset([0.5, 0.5])
+        let time_text = Text::new("By Time");
+        let time_text_size = time_text.measure(ctx)?;
+        let time_text_w = time_text_size.x * scale;
+        let time_text_h = time_text_size.y * scale;
+        canvas.draw(&time_text, DrawParam::new()
+            .dest([time_x + (type_btn_w - time_text_w) / 2.0, type_y + (type_btn_h - time_text_h) / 2.0])
             .scale([scale, scale])
             .color(if time_selected { Color::BLACK } else { Color::WHITE }));
 
@@ -782,17 +837,19 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     }
 
     if records.is_empty() {
-        canvas.draw(&Text::new("No records yet"), DrawParam::new()
-            .dest([w / 2.0, row_start_y + row_height])
-            .offset([0.5, 0.5])
+        let no_records_text = Text::new("No records yet");
+        let no_records_width = no_records_text.measure(ctx)?.x * scale;
+        canvas.draw(&no_records_text, DrawParam::new()
+            .dest([(w - no_records_width) / 2.0, row_start_y + row_height])
             .scale([scale, scale])
             .color(Color::from_rgb(128, 128, 128)));
     }
 
     // 返回菜单提示文字
-    canvas.draw(&Text::new("Click anywhere to return to menu"), DrawParam::new()
-        .dest([w / 2.0, h - 80.0 * scale])
-        .offset([0.5, 0.5])
+    let return_hint = Text::new("Click anywhere to return to menu");
+    let return_hint_width = return_hint.measure(ctx)?.x * scale;
+    canvas.draw(&return_hint, DrawParam::new()
+        .dest([(w - return_hint_width) / 2.0, h - 80.0 * scale])
         .scale([scale, scale])
         .color(Color::YELLOW));
 
@@ -918,15 +975,17 @@ impl EventHandler for Game {
                 }
 
                 let (w, _h) = ctx.gfx.drawable_size();
+                const BASE_W: f32 = 1024.0;
+                let scale = w / BASE_W;
 
                 // 检查难度按钮点击（与绘制逻辑保持一致）
-                let diff_btn_w = 100.0;
-                let diff_btn_h = 40.0;
-                let diff_btn_gap = 20.0;
+                let diff_btn_w = 100.0 * scale;
+                let diff_btn_h = 40.0 * scale;
+                let diff_btn_gap = 20.0 * scale;
                 let total_diff_w = diff_btn_w * 3.0 + diff_btn_gap * 2.0;
                 let diff_start_x = (w - total_diff_w) / 2.0;
-                let subtitle_y = 100.0;
-                let diff_y = subtitle_y + 30.0;
+                let subtitle_y = 100.0 * scale;
+                let diff_y = subtitle_y + 30.0 * scale;
 
                 for (i, &diff) in crate::difficulty::DIFFICULTIES.iter().enumerate() {
                     let btn_x = diff_start_x + i as f32 * (diff_btn_w + diff_btn_gap);
@@ -937,12 +996,12 @@ impl EventHandler for Game {
                 }
 
                 // 检查类型按钮点击（与绘制逻辑保持一致）
-                let type_btn_w = 120.0;
-                let type_btn_h = 35.0;
-                let type_btn_gap = 20.0;
+                let type_btn_w = 120.0 * scale;
+                let type_btn_h = 35.0 * scale;
+                let type_btn_gap = 20.0 * scale;
                 let total_type_w = type_btn_w * 2.0 + type_btn_gap;
                 let type_start_x = (w - total_type_w) / 2.0;
-                let type_y = diff_y + diff_btn_h + 15.0;
+                let type_y = diff_y + diff_btn_h + 15.0 * scale;
 
                 // 步数榜按钮
                 if x >= type_start_x && x < type_start_x + type_btn_w && y >= type_y && y < type_y + type_btn_h {
