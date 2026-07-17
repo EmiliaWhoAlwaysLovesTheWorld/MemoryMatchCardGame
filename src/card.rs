@@ -6,9 +6,9 @@ use ggez::{Context, GameResult};
 use std::collections::HashMap;
 use std::path::Path;
 
-pub const CARD_W: f32 = 100.0;
-pub const CARD_H: f32 = 140.0;
-pub const GAP: f32 = 12.0;
+pub const CARD_W: f32 = 140.0;
+pub const CARD_H: f32 = 196.0;
+pub const GAP: f32 = 16.0;
 pub const FLIP_TIME: f32 = 0.35;
 pub const MISMATCH_WAIT: f32 = 1.0;
 

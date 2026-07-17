@@ -297,44 +297,59 @@ impl Game {
     }
 
     fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        let (win_w, _win_h) = ctx.gfx.drawable_size();
+        const BASE_W: f32 = 1024.0;
+        let scale = win_w / BASE_W;
+
         for (i, card) in self.cards.iter().enumerate() {
             let (x, y) = self.card_position(ctx, i);
             self.draw_card(ctx, canvas, card, x, y)?;
         }
 
+        // 游戏信息文字，乘scale放大
         let info = Text::new(format!(
             "Moves: {}  Matches: {}/{}  Time: {}",
             self.moves, self.matched, self.difficulty.pair_count(), Self::format_time(self.elapsed)
         ));
-        canvas.draw(&info, DrawParam::new().dest([20.0, 20.0]).color(Color::WHITE));
+        canvas.draw(&info, DrawParam::new()
+            .dest([20.0 * scale, 20.0 * scale])
+            .scale([scale, scale])
+            .color(Color::WHITE));
 
         let msg = Text::new(self.message.as_str());
-        canvas.draw(&msg, DrawParam::new().dest([20.0, 60.0]).color(Color::YELLOW));
+        canvas.draw(&msg, DrawParam::new()
+            .dest([20.0 * scale, 60.0 * scale])
+            .scale([scale, scale])
+            .color(Color::YELLOW));
 
-        // 暂停和退出按钮
+        // 暂停和退出按钮尺寸同步缩放
         let (w, _h) = ctx.gfx.drawable_size();
-        let btn_w = 80.0;
-        let btn_h = 30.0;
+        let btn_w = 80.0 * scale;
+        let btn_h = 30.0 * scale;
+        let btn_offset = 20.0 * scale;
+        let gap_10 = 10.0 * scale;
 
         // 暂停按钮（右上角）
-        let pause_x = w - btn_w - 20.0;
-        let pause_y = 20.0;
+        let pause_x = w - btn_w - btn_offset;
+        let pause_y = btn_offset;
         let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(100, 149, 237))?;
         canvas.draw(&pause_rect, DrawParam::new().dest([pause_x, pause_y]));
         canvas.draw(&Text::new("Pause"), DrawParam::new()
             .dest([pause_x + btn_w / 2.0, pause_y + btn_h / 2.0])
             .offset([0.5, 0.5])
+            .scale([scale, scale])
             .color(Color::WHITE));
 
         // 退出按钮（暂停按钮下方）
-        let exit_y = pause_y + btn_h + 10.0;
+        let exit_y = pause_y + btn_h + gap_10;
         let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(231, 76, 60))?;
         canvas.draw(&exit_rect, DrawParam::new().dest([pause_x, exit_y]));
         canvas.draw(&Text::new("Exit"), DrawParam::new()
             .dest([pause_x + btn_w / 2.0, exit_y + btn_h / 2.0])
             .offset([0.5, 0.5])
+            .scale([scale, scale])
             .color(Color::WHITE));
 
         Ok(())
@@ -387,6 +402,10 @@ impl Game {
     }
 
     fn draw_win(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        let (win_w, win_h) = ctx.gfx.drawable_size();
+        const BASE_W: f32 = 1024.0;
+        let scale = win_w / BASE_W;
+
         let (w, h) = ctx.gfx.drawable_size();
         self.draw_game(ctx, canvas)?;
 
@@ -396,22 +415,22 @@ impl Game {
             Color::new(0.0, 0.0, 0.0, 0.5))?;
         canvas.draw(&overlay, DrawParam::new());
 
-        // 胜利文字
+        // 胜利文字：缩放叠加窗口scale，坐标偏移乘scale
         let win_text = Text::new(format!("Victory!\nMoves: {}\nTime: {}\nDifficulty: {}", 
             self.moves, Self::format_time(self.elapsed), self.difficulty.name()));
         canvas.draw(&win_text, DrawParam::new()
-            .dest([w / 2.0-90.0, h / 2.0 - 60.0])
+            .dest([w / 2.0, h / 2.0 - 60.0 * scale])
             .offset([0.5, 0.5])
-            .scale([2.0, 2.0])
+            .scale([2.0 * scale, 2.0 * scale])
             .color(Color::WHITE));
 
-        // 重玩按钮
-        let btn_w = 180.0;
-        let btn_h = 50.0;
-        let btn_gap = 20.0;
+        // 重玩按钮尺寸全部乘缩放
+        let btn_w = 180.0 * scale;
+        let btn_h = 50.0 * scale;
+        let btn_gap = 20.0 * scale;
         let total_btn_w = btn_w * 2.0 + btn_gap;
         let btn_start_x = (w - total_btn_w) / 2.0;
-        let btn_y = h / 2.0 + 80.0;
+        let btn_y = h / 2.0 + 80.0 * scale;
 
         // Play Again 按钮
         let replay_x = btn_start_x;
@@ -422,6 +441,7 @@ impl Game {
         canvas.draw(&Text::new("Play Again"), DrawParam::new()
             .dest([replay_x + btn_w / 2.0, btn_y + btn_h / 2.0])
             .offset([0.5, 0.5])
+            .scale([scale, scale])
             .color(Color::WHITE));
 
         // Back to Menu 按钮
@@ -433,238 +453,262 @@ impl Game {
         canvas.draw(&Text::new("Back to Menu"), DrawParam::new()
             .dest([menu_x + btn_w / 2.0, btn_y + btn_h / 2.0])
             .offset([0.5, 0.5])
+            .scale([scale, scale])
             .color(Color::WHITE));
 
         Ok(())
     }
 
     fn draw_name_input(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
-        let (w, h) = ctx.gfx.drawable_size();
-        self.draw_game(ctx, canvas)?;
+    let (win_w, win_h) = ctx.gfx.drawable_size();
+    const BASE_W: f32 = 1024.0;
+    let scale = win_w / BASE_W;
 
-        // 遮罩
-        let overlay = Mesh::new_rectangle(ctx, DrawMode::fill(),
-            Rect::new(0.0, 0.0, w, h),
-            Color::new(0.0, 0.0, 0.0, 0.7))?;
-        canvas.draw(&overlay, DrawParam::new());
+    let (w, h) = ctx.gfx.drawable_size();
+    self.draw_game(ctx, canvas)?;
 
-        // 标题
-        let title = Text::new("New Record!");
-        canvas.draw(&title, DrawParam::new()
-            .dest([w / 2.0-50.0, h * 0.25])
-            .offset([0.5, 0.5])
-            .scale([2.5, 2.5])
-            .color(Color::YELLOW));
+    // 遮罩
+    let overlay = Mesh::new_rectangle(ctx, DrawMode::fill(),
+        Rect::new(0.0, 0.0, w, h),
+        Color::new(0.0, 0.0, 0.0, 0.7))?;
+    canvas.draw(&overlay, DrawParam::new());
 
-        // 成绩显示
-        let stats = Text::new(format!("Moves: {}\nTime: {}", self.moves, Self::format_time(self.elapsed)));
-        canvas.draw(&stats, DrawParam::new()
-            .dest([w / 2.0, h * 0.35])
-            .offset([0.5, 0.5])
-            .scale([1.5, 1.5])
-            .color(Color::WHITE));
+    // 标题
+    let title = Text::new("New Record!");
+    canvas.draw(&title, DrawParam::new()
+        .dest([w / 2.0, h * 0.25])
+        .offset([0.5, 0.5])
+        .scale([2.5 * scale, 2.5 * scale])
+        .color(Color::YELLOW));
 
-        // 输入框背景
-        let input_bg = Mesh::new_rectangle(ctx, DrawMode::fill(),
-            Rect::new(0.0, 0.0, 400.0, 50.0),
-            Color::from_rgb(60, 60, 80))?;
-        canvas.draw(&input_bg, DrawParam::new()
-            .dest([(w - 400.0) / 2.0, h * 0.45]));
+    // 成绩显示
+    let stats = Text::new(format!("Moves: {}\nTime: {}", self.moves, Self::format_time(self.elapsed)));
+    canvas.draw(&stats, DrawParam::new()
+        .dest([w / 2.0, h * 0.35])
+        .offset([0.5, 0.5])
+        .scale([1.5 * scale, 1.5 * scale])
+        .color(Color::WHITE));
 
-        // 输入文字
-        let input_text = Text::new(format!("{}|", self.input_buffer));
-        canvas.draw(&input_text, DrawParam::new()
-            .dest([(w - 400.0) / 2.0 + 20.0, h * 0.45 + 5.0])
-            .scale([1.2, 1.2])
-            .color(Color::WHITE));
+    // 输入框背景（尺寸随窗口缩放）
+    let input_box_w = 400.0 * scale;
+    let input_box_h = 50.0 * scale;
+    let input_bg = Mesh::new_rectangle(ctx, DrawMode::fill(),
+        Rect::new(0.0, 0.0, input_box_w, input_box_h),
+        Color::from_rgb(60, 60, 80))?;
+    canvas.draw(&input_bg, DrawParam::new()
+        .dest([(w - input_box_w) / 2.0, h * 0.45]));
 
-        // 提示
-        let hint = Text::new("Enter your name (max 16 chars)\nPress Enter to confirm");
-        canvas.draw(&hint, DrawParam::new()
-            .dest([w / 2.0, h * 0.55])
-            .offset([0.5, 0.5])
-            .color(Color::from_rgb(128, 128, 128)));
+    // 输入文字
+    let input_text = Text::new(format!("{}|", self.input_buffer));
+    canvas.draw(&input_text, DrawParam::new()
+        .dest([(w - input_box_w) / 2.0 + 20.0 * scale, h * 0.45 + 5.0 * scale])
+        .scale([1.2 * scale, 1.2 * scale])
+        .color(Color::WHITE));
 
-        Ok(())
-    }
+    // 提示文字
+    let hint = Text::new("Enter your name (max 16 chars)\nPress Enter to confirm");
+    canvas.draw(&hint, DrawParam::new()
+        .dest([w / 2.0, h * 0.55])
+        .offset([0.5, 0.5])
+        .scale([scale, scale])
+        .color(Color::from_rgb(128, 128, 128)));
+
+    Ok(())
+}
 
     fn draw_leaderboard(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
-        let (w, h) = ctx.gfx.drawable_size();
+    let (win_w, win_h) = ctx.gfx.drawable_size();
+    const BASE_W: f32 = 1024.0;
+    let scale = win_w / BASE_W;
+    let (w, h) = ctx.gfx.drawable_size();
 
-        // 标题
-        let title = Text::new("Ranking");
-        canvas.draw(&title, DrawParam::new()
-            .dest([w / 2.0-40.0, 50.0])
-            .offset([0.5, 0.5])
-            .scale([2.0, 2.0])
-            .color(Color::WHITE));
+    // 标题
+    let title = Text::new("Ranking");
+    canvas.draw(&title, DrawParam::new()
+        .dest([w / 2.0, 50.0 * scale])
+        .offset([0.5, 0.5])
+        .scale([2.0 * scale, 2.0 * scale])
+        .color(Color::WHITE));
 
-        // 当前榜单信息文本（如 "Easy - By Moves"）
-        let type_name = match self.leaderboard_type {
-            LeaderboardType::Moves => "By Moves",
-            LeaderboardType::Time => "By Time",
-        };
-        let subtitle = format!("{} - {}", self.difficulty.name(), type_name);
-        let subtitle_y = 100.0;
-        canvas.draw(&Text::new(subtitle), DrawParam::new()
-            .dest([w / 2.0 - 30.0, subtitle_y])
-            .offset([0.5, 0.5])
-            .scale([1.3, 1.3])
-            .color(self.difficulty.color()));
+    // 当前榜单信息文本（如 "Easy - By Moves"）
+    let type_name = match self.leaderboard_type {
+        LeaderboardType::Moves => "By Moves",
+        LeaderboardType::Time => "By Time",
+    };
+    let subtitle = format!("{} - {}", self.difficulty.name(), type_name);
+    let subtitle_y = 100.0 * scale;
+    canvas.draw(&Text::new(subtitle), DrawParam::new()
+        .dest([w / 2.0, subtitle_y])
+        .offset([0.5, 0.5])
+        .scale([1.3 * scale, 1.3 * scale])
+        .color(self.difficulty.color()));
 
-        // view-only模式下不绘制切换按钮，表格位置上移
-        let row_start_y = if self.leaderboard_view_only {
-            subtitle_y + 40.0
+    // view-only模式下不绘制切换按钮，表格位置上移
+    let row_start_y = if self.leaderboard_view_only {
+        subtitle_y + 40.0 * scale
+    } else {
+        // 难度选择按钮
+        let diff_btn_w = 100.0 * scale;
+        let diff_btn_h = 40.0 * scale;
+        let diff_btn_gap = 20.0 * scale;
+        let total_diff_w = diff_btn_w * 3.0 + diff_btn_gap * 2.0;
+        let diff_start_x = (w - total_diff_w) / 2.0;
+        let diff_y = subtitle_y + 30.0 * scale;
+
+        for (i, &diff) in crate::difficulty::DIFFICULTIES.iter().enumerate() {
+            let x = diff_start_x + i as f32 * (diff_btn_w + diff_btn_gap);
+            let is_selected = self.difficulty == diff;
+
+            let bg_color = if is_selected {
+                diff.color()
+            } else {
+                Color::from_rgb(50, 50, 60)
+            };
+            let rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+                Rect::new(0.0, 0.0, diff_btn_w, diff_btn_h), bg_color)?;
+            canvas.draw(&rect, DrawParam::new().dest([x, diff_y]));
+
+            let label = Text::new(diff.name());
+            canvas.draw(&label, DrawParam::new()
+                .dest([x + diff_btn_w / 2.0, diff_y + diff_btn_h / 2.0])
+                .offset([0.5, 0.5])
+                .scale([scale, scale])
+                .color(if is_selected { Color::BLACK } else { Color::WHITE }));
+        }
+
+        // 步数榜/时间榜切换按钮
+        let type_btn_w = 120.0 * scale;
+        let type_btn_h = 35.0 * scale;
+        let type_btn_gap = 20.0 * scale;
+        let total_type_w = type_btn_w * 2.0 + type_btn_gap;
+        let type_start_x = (w - total_type_w) / 2.0;
+        let type_y = diff_y + diff_btn_h + 15.0 * scale;
+        let diff_color = self.difficulty.color();
+
+        // 步数榜按钮（选中时使用难度颜色）
+        let moves_x = type_start_x;
+        let moves_selected = matches!(self.leaderboard_type, LeaderboardType::Moves);
+        let moves_bg = if moves_selected {
+            diff_color
         } else {
-            // 难度选择按钮
-            let diff_btn_w = 100.0;
-            let diff_btn_h = 40.0;
-            let diff_btn_gap = 20.0;
-            let total_diff_w = diff_btn_w * 3.0 + diff_btn_gap * 2.0;
-            let diff_start_x = (w - total_diff_w) / 2.0;
-            let diff_y = subtitle_y + 30.0;
-
-            for (i, &diff) in crate::difficulty::DIFFICULTIES.iter().enumerate() {
-                let x = diff_start_x + i as f32 * (diff_btn_w + diff_btn_gap);
-                let is_selected = self.difficulty == diff;
-
-                let bg_color = if is_selected {
-                    diff.color()
-                } else {
-                    Color::from_rgb(50, 50, 60)
-                };
-                let rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-                    Rect::new(0.0, 0.0, diff_btn_w, diff_btn_h), bg_color)?;
-                canvas.draw(&rect, DrawParam::new().dest([x, diff_y]));
-
-                let label = Text::new(diff.name());
-                canvas.draw(&label, DrawParam::new()
-                    .dest([x + diff_btn_w / 2.0, diff_y + diff_btn_h / 2.0])
-                    .offset([0.5, 0.5])
-                    .color(if is_selected { Color::BLACK } else { Color::WHITE }));
-            }
-
-            // 步数榜/时间榜切换按钮
-            let type_btn_w = 120.0;
-            let type_btn_h = 35.0;
-            let type_btn_gap = 20.0;
-            let total_type_w = type_btn_w * 2.0 + type_btn_gap;
-            let type_start_x = (w - total_type_w) / 2.0;
-            let type_y = diff_y + diff_btn_h + 15.0;
-            let diff_color = self.difficulty.color();
-
-            // 步数榜按钮（选中时使用难度颜色）
-            let moves_x = type_start_x;
-            let moves_selected = matches!(self.leaderboard_type, LeaderboardType::Moves);
-            let moves_bg = if moves_selected {
-                diff_color
-            } else {
-                Color::from_rgb(50, 50, 60)
-            };
-            let moves_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-                Rect::new(0.0, 0.0, type_btn_w, type_btn_h), moves_bg)?;
-            canvas.draw(&moves_rect, DrawParam::new().dest([moves_x, type_y]));
-            canvas.draw(&Text::new("By Moves"), DrawParam::new()
-                .dest([moves_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
-                .offset([0.5, 0.5])
-                .color(if moves_selected { Color::BLACK } else { Color::WHITE }));
-
-            // 时间榜按钮（选中时使用难度颜色）
-            let time_x = type_start_x + type_btn_w + type_btn_gap;
-            let time_selected = matches!(self.leaderboard_type, LeaderboardType::Time);
-            let time_bg = if time_selected {
-                diff_color
-            } else {
-                Color::from_rgb(50, 50, 60)
-            };
-            let time_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
-                Rect::new(0.0, 0.0, type_btn_w, type_btn_h), time_bg)?;
-            canvas.draw(&time_rect, DrawParam::new().dest([time_x, type_y]));
-            canvas.draw(&Text::new("By Time"), DrawParam::new()
-                .dest([time_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
-                .offset([0.5, 0.5])
-                .color(if time_selected { Color::BLACK } else { Color::WHITE }));
-
-            type_y + type_btn_h + 20.0
+            Color::from_rgb(50, 50, 60)
         };
-
-        // 表格布局
-        let table_width = 400.0;
-        let table_x = (w - table_width) / 2.0;
-        let row_height = 35.0;
-
-        // 列位置
-        let col_rank = table_x + 50.0;
-        let col_name = table_x + 100.0;
-        let col_moves = table_x + 270.0;
-        let col_time = table_x + 330.0;
-
-        // 表头
-        canvas.draw(&Text::new("Rank"), DrawParam::new()
-            .dest([col_rank, row_start_y])
-            .color(Color::from_rgb(128, 128, 128)));
-        canvas.draw(&Text::new("Name"), DrawParam::new()
-            .dest([col_name, row_start_y])
-            .color(Color::from_rgb(128, 128, 128)));
-        canvas.draw(&Text::new("Moves"), DrawParam::new()
-            .dest([col_moves, row_start_y])
-            .color(Color::from_rgb(128, 128, 128)));
-        canvas.draw(&Text::new("Time"), DrawParam::new()
-            .dest([col_time, row_start_y])
-            .color(Color::from_rgb(128, 128, 128)));
-
-        // 获取对应类型的记录
-        let records = match self.leaderboard_type {
-            LeaderboardType::Moves => self.leaderboard.get_moves_records(self.difficulty),
-            LeaderboardType::Time => self.leaderboard.get_time_records(self.difficulty),
-        };
-
-        for (i, record) in records.iter().enumerate() {
-            let y = row_start_y + row_height + i as f32 * row_height;
-            let rank_color = match i {
-                0 => Color::from_rgb(255, 215, 0),
-                1 => Color::from_rgb(192, 192, 192),
-                2 => Color::from_rgb(205, 127, 50),
-                _ => Color::WHITE,
-            };
-
-            // 排名
-            canvas.draw(&Text::new(format!("{:>2}", i + 1)), DrawParam::new()
-                .dest([col_rank, y])
-                .color(rank_color));
-
-            // 名字（截断到16个字符）
-            let name_display = record.name.chars().take(16).collect::<String>();
-            canvas.draw(&Text::new(name_display), DrawParam::new()
-                .dest([col_name, y])
-                .color(rank_color));
-
-            // 步数
-            canvas.draw(&Text::new(format!("{:>4}", record.moves)), DrawParam::new()
-                .dest([col_moves, y])
-                .color(rank_color));
-
-            // 时间
-            canvas.draw(&Text::new(Self::format_time(record.time_secs)), DrawParam::new()
-                .dest([col_time, y])
-                .color(rank_color));
-        }
-
-        if records.is_empty() {
-            canvas.draw(&Text::new("No records yet"), DrawParam::new()
-                .dest([w / 2.0, row_start_y + row_height])
-                .offset([0.5, 0.5])
-                .color(Color::from_rgb(128, 128, 128)));
-        }
-
-        // 返回菜单
-        canvas.draw(&Text::new("Click anywhere to return to menu"), DrawParam::new()
-            .dest([w / 2.0, h - 80.0])
+        let moves_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, type_btn_w, type_btn_h), moves_bg)?;
+        canvas.draw(&moves_rect, DrawParam::new().dest([moves_x, type_y]));
+        canvas.draw(&Text::new("By Moves"), DrawParam::new()
+            .dest([moves_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
             .offset([0.5, 0.5])
-            .color(Color::YELLOW));
+            .scale([scale, scale])
+            .color(if moves_selected { Color::BLACK } else { Color::WHITE }));
 
-        Ok(())
+        // 时间榜按钮（选中时使用难度颜色）
+        let time_x = type_start_x + type_btn_w + type_btn_gap;
+        let time_selected = matches!(self.leaderboard_type, LeaderboardType::Time);
+        let time_bg = if time_selected {
+            diff_color
+        } else {
+            Color::from_rgb(50, 50, 60)
+        };
+        let time_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, type_btn_w, type_btn_h), time_bg)?;
+        canvas.draw(&time_rect, DrawParam::new().dest([time_x, type_y]));
+        canvas.draw(&Text::new("By Time"), DrawParam::new()
+            .dest([time_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
+            .offset([0.5, 0.5])
+            .scale([scale, scale])
+            .color(if time_selected { Color::BLACK } else { Color::WHITE }));
+
+        type_y + type_btn_h + 20.0 * scale
+    };
+
+    // 表格布局全部缩放
+    let table_width = 400.0 * scale;
+    let table_x = (w - table_width) / 2.0;
+    let row_height = 35.0 * scale;
+
+    // 列偏移全部乘scale
+    let col_rank = table_x + 50.0 * scale;
+    let col_name = table_x + 100.0 * scale;
+    let col_moves = table_x + 270.0 * scale;
+    let col_time = table_x + 330.0 * scale;
+
+    // 表头文字加缩放
+    canvas.draw(&Text::new("Rank"), DrawParam::new()
+        .dest([col_rank, row_start_y])
+        .scale([scale, scale])
+        .color(Color::from_rgb(128, 128, 128)));
+    canvas.draw(&Text::new("Name"), DrawParam::new()
+        .dest([col_name, row_start_y])
+        .scale([scale, scale])
+        .color(Color::from_rgb(128, 128, 128)));
+    canvas.draw(&Text::new("Moves"), DrawParam::new()
+        .dest([col_moves, row_start_y])
+        .scale([scale, scale])
+        .color(Color::from_rgb(128, 128, 128)));
+    canvas.draw(&Text::new("Time"), DrawParam::new()
+        .dest([col_time, row_start_y])
+        .scale([scale, scale])
+        .color(Color::from_rgb(128, 128, 128)));
+
+    // 获取对应类型的记录
+    let records = match self.leaderboard_type {
+        LeaderboardType::Moves => self.leaderboard.get_moves_records(self.difficulty),
+        LeaderboardType::Time => self.leaderboard.get_time_records(self.difficulty),
+    };
+
+    for (i, record) in records.iter().enumerate() {
+        let y = row_start_y + row_height + i as f32 * row_height;
+        let rank_color = match i {
+            0 => Color::from_rgb(255, 215, 0),
+            1 => Color::from_rgb(192, 192, 192),
+            2 => Color::from_rgb(205, 127, 50),
+            _ => Color::WHITE,
+        };
+
+        // 排名
+        canvas.draw(&Text::new(format!("{:>2}", i + 1)), DrawParam::new()
+            .dest([col_rank, y])
+            .scale([scale, scale])
+            .color(rank_color));
+
+        // 名字（截断到16个字符）
+        let name_display = record.name.chars().take(16).collect::<String>();
+        canvas.draw(&Text::new(name_display), DrawParam::new()
+            .dest([col_name, y])
+            .scale([scale, scale])
+            .color(rank_color));
+
+        // 步数
+        canvas.draw(&Text::new(format!("{:>4}", record.moves)), DrawParam::new()
+            .dest([col_moves, y])
+            .scale([scale, scale])
+            .color(rank_color));
+
+        // 时间
+        canvas.draw(&Text::new(Self::format_time(record.time_secs)), DrawParam::new()
+            .dest([col_time, y])
+            .scale([scale, scale])
+            .color(rank_color));
     }
+
+    if records.is_empty() {
+        canvas.draw(&Text::new("No records yet"), DrawParam::new()
+            .dest([w / 2.0, row_start_y + row_height])
+            .offset([0.5, 0.5])
+            .scale([scale, scale])
+            .color(Color::from_rgb(128, 128, 128)));
+    }
+
+    // 返回菜单提示文字
+    canvas.draw(&Text::new("Click anywhere to return to menu"), DrawParam::new()
+        .dest([w / 2.0, h - 80.0 * scale])
+        .offset([0.5, 0.5])
+        .scale([scale, scale])
+        .color(Color::YELLOW));
+
+    Ok(())
+}
 }
 
 impl EventHandler for Game {
@@ -721,11 +765,16 @@ impl EventHandler for Game {
             }
             GameState::Playing => {
                 let (w, _h) = ctx.gfx.drawable_size();
-                let btn_w = 80.0;
-                let btn_h = 30.0;
-                let pause_x = w - btn_w - 20.0;
-                let pause_y = 20.0;
-                let exit_y = pause_y + btn_h + 10.0;
+                const BASE_W: f32 = 1024.0;
+                let scale = w / BASE_W;
+                let btn_w = 80.0 * scale;
+                let btn_h = 30.0 * scale;
+                let btn_offset = 20.0 * scale;
+                let gap_10 = 10.0 * scale;
+
+                let pause_x = w - btn_w - btn_offset;
+                let pause_y = btn_offset;
+                let exit_y = pause_y + btn_h + gap_10;
 
                 // 检查暂停按钮
                 if x >= pause_x && x < pause_x + btn_w && y >= pause_y && y < pause_y + btn_h {
