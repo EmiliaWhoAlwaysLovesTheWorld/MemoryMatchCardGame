@@ -13,7 +13,7 @@ use game::Game;
 
 fn main() -> GameResult {
     let (mut ctx, event_loop) = ContextBuilder::new("memory_match", "author")
-        .window_mode(conf::WindowMode::default().dimensions(1024.0, 768.0))
+        .window_mode(conf::WindowMode::default().dimensions(1440.0, 960.0))
         .build()?;
 
     let game = Game::new(&mut ctx)?;
