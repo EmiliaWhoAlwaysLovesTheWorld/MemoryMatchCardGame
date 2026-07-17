@@ -1,0 +1,10 @@
+# Rust编译产物
+target/
+Cargo.lock
+# 编辑器缓存
+.vscode/
+.idea/
+*.log
+# 系统文件
+.DS_Store
+Thumbs.db

@@ -1,0 +1,60 @@
+{
+  "moves_records": {
+    "Easy_moves": [
+      {
+        "name": "1",
+        "moves": 11,
+        "time_secs": 18.805288
+      },
+      {
+        "name": "1",
+        "moves": 12,
+        "time_secs": 72.00852
+      },
+      {
+        "name": "123",
+        "moves": 13,
+        "time_secs": 22.60721
+      },
+      {
+        "name": "177",
+        "moves": 13,
+        "time_secs": 24.784348
+      },
+      {
+        "name": "kk",
+        "moves": 13,
+        "time_secs": 25.756126
+      }
+    ]
+  },
+  "time_records": {
+    "Easy_time": [
+      {
+        "name": "1",
+        "moves": 11,
+        "time_secs": 18.805288
+      },
+      {
+        "name": "123",
+        "moves": 13,
+        "time_secs": 22.60721
+      },
+      {
+        "name": "177",
+        "moves": 13,
+        "time_secs": 24.784348
+      },
+      {
+        "name": "kk",
+        "moves": 13,
+        "time_secs": 25.756126
+      },
+      {
+        "name": "oiiaiooiiai",
+        "moves": 13,
+        "time_secs": 27.300472
+      }
+    ]
+  }
+}

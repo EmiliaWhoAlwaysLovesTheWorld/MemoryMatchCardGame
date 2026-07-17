@@ -1,0 +1,20 @@
+// e:\NeedtobeEnglish\RustProjects\fromZQY\spider_solitaire\src\main.rs
+//! 翻牌配对游戏入口
+
+mod card;
+mod difficulty;
+mod game;
+mod leaderboard;
+mod menu;
+
+use ggez::{conf, ContextBuilder, GameResult};
+use game::Game;
+
+fn main() -> GameResult {
+    let (mut ctx, event_loop) = ContextBuilder::new("memory_match", "author")
+        .window_mode(conf::WindowMode::default().dimensions(1024.0, 768.0))
+        .build()?;
+
+    let game = Game::new(&mut ctx)?;
+    ggez::event::run(ctx, event_loop, game)
+}

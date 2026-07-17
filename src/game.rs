@@ -1,0 +1,894 @@
+// e:\NeedtobeEnglish\RustProjects\fromZQY\spider_solitaire\src\game.rs
+//! 游戏核心逻辑与状态机
+
+use crate::card::{Card, CardState, CARD_W, CARD_H, GAP, FLIP_TIME, MISMATCH_WAIT, load_card_images, load_back_image};
+use crate::difficulty::Difficulty;
+use crate::leaderboard::Leaderboard;
+use ggez::event::{EventHandler, MouseButton};
+use ggez::input::keyboard::{KeyCode, KeyInput};
+use ggez::graphics::{Canvas, Color, DrawMode, DrawParam, Image, Mesh, Rect, Text};
+use ggez::{Context, GameResult};
+use std::collections::HashMap;
+use std::time::Instant;
+
+pub enum GameState {
+    Menu,
+    Playing,
+    Paused,          // 暂停中
+    Win,
+    NameInput,       // 输入名字
+    LeaderboardView, // 查看排行榜
+}
+
+/// 排行榜类型
+pub enum LeaderboardType {
+    Moves,
+    Time,
+}
+
+pub struct Game {
+    state: GameState,
+    difficulty: Difficulty,
+    cards: Vec<Card>,
+    images: HashMap<usize, Image>,
+    back_image: Image,
+    first_pick: Option<usize>,
+    second_pick: Option<usize>,
+    wait_timer: f32,
+    matched: usize,
+    moves: usize,
+    message: String,
+    
+    // 计时相关
+    start_time: Option<Instant>,
+    elapsed: f32,
+    
+    // 排行榜相关
+    leaderboard: Leaderboard,
+    input_buffer: String,
+    leaderboard_type: LeaderboardType,
+    leaderboard_view_only: bool,
+}
+
+impl Game {
+    pub fn new(ctx: &mut Context) -> GameResult<Self> {
+        let back_image = load_back_image(ctx)?;
+
+        Ok(Game {
+            state: GameState::Menu,
+            difficulty: Difficulty::Easy,
+            cards: Vec::new(),
+            images: HashMap::new(),
+            back_image,
+            first_pick: None,
+            second_pick: None,
+            wait_timer: 0.0,
+            matched: 0,
+            moves: 0,
+            message: "".to_string(),
+            start_time: None,
+            elapsed: 0.0,
+            leaderboard: Leaderboard::load(),
+            input_buffer: String::new(),
+            leaderboard_type: LeaderboardType::Moves,
+            leaderboard_view_only: false,
+        })
+    }
+
+    pub fn start_game(&mut self, ctx: &mut Context, diff: Difficulty) -> GameResult {
+        use rand::seq::SliceRandom;
+
+        self.difficulty = diff;
+        let pair_count = diff.pair_count();
+
+        // 加载对应数量的牌面图片
+        self.images = load_card_images(ctx, pair_count)?;
+
+        // 生成配对牌组（每张出现两次）
+        let mut ids: Vec<usize> = (0..pair_count).chain(0..pair_count).collect();
+        ids.shuffle(&mut rand::thread_rng());
+        self.cards = ids.into_iter()
+            .map(|id| Card { pair_id: id, state: CardState::Hidden })
+            .collect();
+
+        // 重置状态
+        self.first_pick = None;
+        self.second_pick = None;
+        self.wait_timer = 0.0;
+        self.matched = 0;
+        self.moves = 0;
+        self.message = "Pick a card".to_string();
+        self.state = GameState::Playing;
+
+        // 开始计时
+        self.start_time = Some(Instant::now());
+        self.elapsed = 0.0;
+
+        Ok(())
+    }
+
+    fn toggle_pause(&mut self) {
+        match self.state {
+            GameState::Playing => {
+                // 暂停时保存当前时间
+                if let Some(start) = self.start_time {
+                    self.elapsed = start.elapsed().as_secs_f32();
+                }
+                self.state = GameState::Paused;
+            }
+            GameState::Paused => {
+                // 恢复时重置开始时间
+                self.start_time = Some(Instant::now());
+                self.state = GameState::Playing;
+            }
+            _ => {}
+        }
+    }
+
+    fn card_position(&self, ctx: &mut Context, index: usize) -> (f32, f32) {
+        let (w, _h) = ctx.gfx.drawable_size();
+        let cols = self.difficulty.cols();
+        let col = index % cols;
+        let row = index / cols;
+
+        let total_w = cols as f32 * CARD_W + (cols - 1) as f32 * GAP;
+        let start_x = (w - total_w) / 2.0;
+        let start_y = 100.0;
+
+        let x = start_x + col as f32 * (CARD_W + GAP);
+        let y = start_y + row as f32 * (CARD_H + GAP);
+        (x, y)
+    }
+
+    fn card_at(&self, ctx: &mut Context, mx: f32, my: f32) -> Option<usize> {
+        for i in 0..self.cards.len() {
+            let (x, y) = self.card_position(ctx, i);
+            if mx >= x && mx < x + CARD_W && my >= y && my < y + CARD_H {
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    fn click(&mut self, index: usize) {
+        if self.wait_timer > 0.0 { return; }
+        if self.first_pick.is_some() && self.second_pick.is_some() { return; }
+        if !matches!(self.cards[index].state, CardState::Hidden) { return; }
+
+        self.cards[index].state = CardState::Flipping(0.0);
+
+        if self.first_pick.is_none() {
+            self.first_pick = Some(index);
+            self.message = "Pick second card".to_string();
+        } else {
+            self.second_pick = Some(index);
+            self.moves += 1;
+
+            let a = self.first_pick.unwrap();
+            let b = index;
+
+            if self.cards[a].pair_id == self.cards[b].pair_id {
+                self.message = "Match!".to_string();
+            } else {
+                self.message = "No match, flipping back".to_string();
+                self.wait_timer = MISMATCH_WAIT;
+            }
+        }
+    }
+
+    fn update_animations(&mut self, dt: f32) {
+        for card in &mut self.cards {
+            card.state = match card.state {
+                CardState::Flipping(t) => {
+                    let nt = t + dt / FLIP_TIME;
+                    if nt >= 1.0 { CardState::Shown } else { CardState::Flipping(nt) }
+                }
+                CardState::Unflipping(t) => {
+                    let nt = t + dt / FLIP_TIME;
+                    if nt >= 1.0 { CardState::Hidden } else { CardState::Unflipping(nt) }
+                }
+                other => other,
+            };
+        }
+
+        if self.wait_timer > 0.0 {
+            self.wait_timer -= dt;
+            if self.wait_timer <= 0.0 {
+                if let (Some(a), Some(b)) = (self.first_pick, self.second_pick) {
+                    if self.cards[a].pair_id != self.cards[b].pair_id {
+                        self.cards[a].state = CardState::Unflipping(0.0);
+                        self.cards[b].state = CardState::Unflipping(0.0);
+                    }
+                }
+                self.first_pick = None;
+                self.second_pick = None;
+            }
+        }
+
+        if let (Some(a), Some(b)) = (self.first_pick, self.second_pick) {
+            if self.cards[a].pair_id == self.cards[b].pair_id
+                && matches!(self.cards[a].state, CardState::Shown)
+                && matches!(self.cards[b].state, CardState::Shown)
+            {
+                self.cards[a].state = CardState::Matched;
+                self.cards[b].state = CardState::Matched;
+                self.matched += 1;
+                self.first_pick = None;
+                self.second_pick = None;
+
+                if self.matched == self.difficulty.pair_count() {
+                    // 停止计时
+                    if let Some(start) = self.start_time {
+                        self.elapsed = start.elapsed().as_secs_f32();
+                    }
+                    self.start_time = None;
+
+                    // 检查是否入榜
+                    if self.leaderboard.is_top5(self.difficulty, self.moves, self.elapsed) {
+                        self.message = format!("New record! Moves: {}, Time: {:.1}s", self.moves, self.elapsed);
+                        self.input_buffer.clear();
+                        self.state = GameState::NameInput;
+                    } else {
+                        self.message = format!("Win! Moves: {}, Time: {:.1}s", self.moves, self.elapsed);
+                        self.state = GameState::Win;
+                    }
+                } else {
+                    self.message = "Continue".to_string();
+                }
+            }
+        }
+    }
+
+    fn format_time(secs: f32) -> String {
+        let mins = (secs / 60.0) as usize;
+        let secs = (secs % 60.0) as usize;
+        if mins > 0 {
+            format!("{}m {}s", mins, secs)
+        } else {
+            format!("{}s", secs)
+        }
+    }
+
+    fn draw_card(&self, ctx: &mut Context, canvas: &mut Canvas, card: &Card, x: f32, y: f32) -> GameResult {
+        let (scale_x, showing_front) = match card.state {
+            CardState::Hidden => (1.0, false),
+            CardState::Flipping(t) => ((1.0 - 2.0 * t).abs(), t > 0.5),
+            CardState::Unflipping(t) => ((1.0 - 2.0 * t).abs(), t < 0.5),
+            CardState::Shown | CardState::Matched => (1.0, true),
+        };
+
+        let cx = x + CARD_W / 2.0;
+        let cy = y + CARD_H / 2.0;
+        let alpha = if matches!(card.state, CardState::Matched) { 0.25 } else { 1.0 };
+
+        if showing_front {
+            if let Some(img) = self.images.get(&card.pair_id) {
+                let sx = CARD_W / img.width() as f32;
+                let sy = CARD_H / img.height() as f32;
+                canvas.draw(img, DrawParam::new()
+                    .dest([cx, cy])
+                    .offset([0.5, 0.5])
+                    .scale([sx * scale_x, sy])
+                    .color(Color::new(1.0, 1.0, 1.0, alpha)));
+            } else {
+                let rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+                    Rect::new(-CARD_W / 2.0, -CARD_H / 2.0, CARD_W, CARD_H),
+                    Color::new(0.8, 0.2, 0.2, alpha))?;
+                canvas.draw(&rect, DrawParam::new().dest([cx, cy]).scale([scale_x, 1.0]));
+            }
+        } else {
+            let bw = self.back_image.width() as f32;
+            let bh = self.back_image.height() as f32;
+            if bw > 0.0 && bh > 0.0 {
+                let sx = CARD_W / bw;
+                let sy = CARD_H / bh;
+                canvas.draw(&self.back_image, DrawParam::new()
+                    .dest([cx, cy])
+                    .offset([0.5, 0.5])
+                    .scale([sx * scale_x, sy]));
+            } else {
+                let rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+                    Rect::new(-CARD_W / 2.0, -CARD_H / 2.0, CARD_W, CARD_H),
+                    Color::from_rgb(60, 80, 120))?;
+                canvas.draw(&rect, DrawParam::new().dest([cx, cy]).scale([scale_x, 1.0]));
+            }
+        }
+        Ok(())
+    }
+
+    fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        for (i, card) in self.cards.iter().enumerate() {
+            let (x, y) = self.card_position(ctx, i);
+            self.draw_card(ctx, canvas, card, x, y)?;
+        }
+
+        let info = Text::new(format!(
+            "Moves: {}  Matches: {}/{}  Time: {}",
+            self.moves, self.matched, self.difficulty.pair_count(), Self::format_time(self.elapsed)
+        ));
+        canvas.draw(&info, DrawParam::new().dest([20.0, 20.0]).color(Color::WHITE));
+
+        let msg = Text::new(self.message.as_str());
+        canvas.draw(&msg, DrawParam::new().dest([20.0, 60.0]).color(Color::YELLOW));
+
+        // 暂停和退出按钮
+        let (w, _h) = ctx.gfx.drawable_size();
+        let btn_w = 80.0;
+        let btn_h = 30.0;
+
+        // 暂停按钮（右上角）
+        let pause_x = w - btn_w - 20.0;
+        let pause_y = 20.0;
+        let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(100, 149, 237))?;
+        canvas.draw(&pause_rect, DrawParam::new().dest([pause_x, pause_y]));
+        canvas.draw(&Text::new("Pause"), DrawParam::new()
+            .dest([pause_x + btn_w / 2.0, pause_y + btn_h / 2.0])
+            .offset([0.5, 0.5])
+            .color(Color::WHITE));
+
+        // 退出按钮（暂停按钮下方）
+        let exit_y = pause_y + btn_h + 10.0;
+        let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgb(231, 76, 60))?;
+        canvas.draw(&exit_rect, DrawParam::new().dest([pause_x, exit_y]));
+        canvas.draw(&Text::new("Exit"), DrawParam::new()
+            .dest([pause_x + btn_w / 2.0, exit_y + btn_h / 2.0])
+            .offset([0.5, 0.5])
+            .color(Color::WHITE));
+
+        Ok(())
+    }
+
+    fn draw_paused(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        // 先绘制游戏画面
+        self.draw_game(ctx, canvas)?;
+
+        let (w, h) = ctx.gfx.drawable_size();
+
+        // 半透明遮罩
+        let overlay = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, w, h),
+            Color::new(0.0, 0.0, 0.0, 0.5))?;
+        canvas.draw(&overlay, DrawParam::new());
+
+        // 白色半透明遮罩（位于屏幕中央，占据1/2高度1/2宽度）
+        let white_overlay_w = w / 2.0;
+        let white_overlay_h = h / 2.0;
+        let white_overlay_x = (w - white_overlay_w) / 2.0;
+        let white_overlay_y = (h - white_overlay_h) / 2.0;
+        let white_overlay = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, white_overlay_w, white_overlay_h),
+            Color::new(1.0, 1.0, 1.0, 0.5))?;
+        canvas.draw(&white_overlay, DrawParam::new().dest([white_overlay_x, white_overlay_y]));
+
+        // 暂停文字
+        let pause_text = Text::new("Paused");
+        canvas.draw(&pause_text, DrawParam::new()
+            .dest([w / 2.0-50.0, h / 2.0-30.0])
+            .offset([0.5, 0.5])
+            .scale([3.0, 3.0])
+            .color(Color::BLACK));
+
+        let pause_text2 = Text::new("Paused");
+        canvas.draw(&pause_text2, DrawParam::new()
+            .dest([w / 2.0-50.0, h / 2.0-30.0])
+            .offset([0.5, 0.5])
+            .scale([3.0, 3.0])
+            .color(Color::BLACK));
+        // 继续提示
+        let hint = Text::new("Click anywhere to continue");
+        canvas.draw(&hint, DrawParam::new()
+            .dest([w / 2.0, h / 2.0 + 60.0])
+            .offset([0.5, 0.5])
+            .color(Color::new(0.3, 0.25, 0.22, 1.0)));
+
+        Ok(())
+    }
+
+    fn draw_win(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        let (w, h) = ctx.gfx.drawable_size();
+        self.draw_game(ctx, canvas)?;
+
+        // 胜利遮罩
+        let overlay = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, w, h),
+            Color::new(0.0, 0.0, 0.0, 0.5))?;
+        canvas.draw(&overlay, DrawParam::new());
+
+        // 胜利文字
+        let win_text = Text::new(format!("Victory!\nMoves: {}\nTime: {}\nDifficulty: {}", 
+            self.moves, Self::format_time(self.elapsed), self.difficulty.name()));
+        canvas.draw(&win_text, DrawParam::new()
+            .dest([w / 2.0-90.0, h / 2.0 - 60.0])
+            .offset([0.5, 0.5])
+            .scale([2.0, 2.0])
+            .color(Color::WHITE));
+
+        // 重玩按钮
+        let btn_w = 180.0;
+        let btn_h = 50.0;
+        let btn_gap = 20.0;
+        let total_btn_w = btn_w * 2.0 + btn_gap;
+        let btn_start_x = (w - total_btn_w) / 2.0;
+        let btn_y = h / 2.0 + 80.0;
+
+        // Play Again 按钮
+        let replay_x = btn_start_x;
+        let replay_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, btn_w, btn_h),
+            Color::from_rgb(46, 204, 113))?;
+        canvas.draw(&replay_rect, DrawParam::new().dest([replay_x, btn_y]));
+        canvas.draw(&Text::new("Play Again"), DrawParam::new()
+            .dest([replay_x + btn_w / 2.0, btn_y + btn_h / 2.0])
+            .offset([0.5, 0.5])
+            .color(Color::WHITE));
+
+        // Back to Menu 按钮
+        let menu_x = btn_start_x + btn_w + btn_gap;
+        let menu_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, btn_w, btn_h),
+            Color::from_rgb(100, 149, 237))?;
+        canvas.draw(&menu_rect, DrawParam::new().dest([menu_x, btn_y]));
+        canvas.draw(&Text::new("Back to Menu"), DrawParam::new()
+            .dest([menu_x + btn_w / 2.0, btn_y + btn_h / 2.0])
+            .offset([0.5, 0.5])
+            .color(Color::WHITE));
+
+        Ok(())
+    }
+
+    fn draw_name_input(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        let (w, h) = ctx.gfx.drawable_size();
+        self.draw_game(ctx, canvas)?;
+
+        // 遮罩
+        let overlay = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, w, h),
+            Color::new(0.0, 0.0, 0.0, 0.7))?;
+        canvas.draw(&overlay, DrawParam::new());
+
+        // 标题
+        let title = Text::new("New Record!");
+        canvas.draw(&title, DrawParam::new()
+            .dest([w / 2.0-50.0, h * 0.25])
+            .offset([0.5, 0.5])
+            .scale([2.5, 2.5])
+            .color(Color::YELLOW));
+
+        // 成绩显示
+        let stats = Text::new(format!("Moves: {}\nTime: {}", self.moves, Self::format_time(self.elapsed)));
+        canvas.draw(&stats, DrawParam::new()
+            .dest([w / 2.0, h * 0.35])
+            .offset([0.5, 0.5])
+            .scale([1.5, 1.5])
+            .color(Color::WHITE));
+
+        // 输入框背景
+        let input_bg = Mesh::new_rectangle(ctx, DrawMode::fill(),
+            Rect::new(0.0, 0.0, 400.0, 50.0),
+            Color::from_rgb(60, 60, 80))?;
+        canvas.draw(&input_bg, DrawParam::new()
+            .dest([(w - 400.0) / 2.0, h * 0.45]));
+
+        // 输入文字
+        let input_text = Text::new(format!("{}|", self.input_buffer));
+        canvas.draw(&input_text, DrawParam::new()
+            .dest([(w - 400.0) / 2.0 + 20.0, h * 0.45 + 5.0])
+            .scale([1.2, 1.2])
+            .color(Color::WHITE));
+
+        // 提示
+        let hint = Text::new("Enter your name (max 16 chars)\nPress Enter to confirm");
+        canvas.draw(&hint, DrawParam::new()
+            .dest([w / 2.0, h * 0.55])
+            .offset([0.5, 0.5])
+            .color(Color::from_rgb(128, 128, 128)));
+
+        Ok(())
+    }
+
+    fn draw_leaderboard(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+        let (w, h) = ctx.gfx.drawable_size();
+
+        // 标题
+        let title = Text::new("Ranking");
+        canvas.draw(&title, DrawParam::new()
+            .dest([w / 2.0-40.0, 50.0])
+            .offset([0.5, 0.5])
+            .scale([2.0, 2.0])
+            .color(Color::WHITE));
+
+        // 当前榜单信息文本（如 "Easy - By Moves"）
+        let type_name = match self.leaderboard_type {
+            LeaderboardType::Moves => "By Moves",
+            LeaderboardType::Time => "By Time",
+        };
+        let subtitle = format!("{} - {}", self.difficulty.name(), type_name);
+        let subtitle_y = 100.0;
+        canvas.draw(&Text::new(subtitle), DrawParam::new()
+            .dest([w / 2.0 - 30.0, subtitle_y])
+            .offset([0.5, 0.5])
+            .scale([1.3, 1.3])
+            .color(self.difficulty.color()));
+
+        // view-only模式下不绘制切换按钮，表格位置上移
+        let row_start_y = if self.leaderboard_view_only {
+            subtitle_y + 40.0
+        } else {
+            // 难度选择按钮
+            let diff_btn_w = 100.0;
+            let diff_btn_h = 40.0;
+            let diff_btn_gap = 20.0;
+            let total_diff_w = diff_btn_w * 3.0 + diff_btn_gap * 2.0;
+            let diff_start_x = (w - total_diff_w) / 2.0;
+            let diff_y = subtitle_y + 30.0;
+
+            for (i, &diff) in crate::difficulty::DIFFICULTIES.iter().enumerate() {
+                let x = diff_start_x + i as f32 * (diff_btn_w + diff_btn_gap);
+                let is_selected = self.difficulty == diff;
+
+                let bg_color = if is_selected {
+                    diff.color()
+                } else {
+                    Color::from_rgb(50, 50, 60)
+                };
+                let rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+                    Rect::new(0.0, 0.0, diff_btn_w, diff_btn_h), bg_color)?;
+                canvas.draw(&rect, DrawParam::new().dest([x, diff_y]));
+
+                let label = Text::new(diff.name());
+                canvas.draw(&label, DrawParam::new()
+                    .dest([x + diff_btn_w / 2.0, diff_y + diff_btn_h / 2.0])
+                    .offset([0.5, 0.5])
+                    .color(if is_selected { Color::BLACK } else { Color::WHITE }));
+            }
+
+            // 步数榜/时间榜切换按钮
+            let type_btn_w = 120.0;
+            let type_btn_h = 35.0;
+            let type_btn_gap = 20.0;
+            let total_type_w = type_btn_w * 2.0 + type_btn_gap;
+            let type_start_x = (w - total_type_w) / 2.0;
+            let type_y = diff_y + diff_btn_h + 15.0;
+            let diff_color = self.difficulty.color();
+
+            // 步数榜按钮（选中时使用难度颜色）
+            let moves_x = type_start_x;
+            let moves_selected = matches!(self.leaderboard_type, LeaderboardType::Moves);
+            let moves_bg = if moves_selected {
+                diff_color
+            } else {
+                Color::from_rgb(50, 50, 60)
+            };
+            let moves_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+                Rect::new(0.0, 0.0, type_btn_w, type_btn_h), moves_bg)?;
+            canvas.draw(&moves_rect, DrawParam::new().dest([moves_x, type_y]));
+            canvas.draw(&Text::new("By Moves"), DrawParam::new()
+                .dest([moves_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
+                .offset([0.5, 0.5])
+                .color(if moves_selected { Color::BLACK } else { Color::WHITE }));
+
+            // 时间榜按钮（选中时使用难度颜色）
+            let time_x = type_start_x + type_btn_w + type_btn_gap;
+            let time_selected = matches!(self.leaderboard_type, LeaderboardType::Time);
+            let time_bg = if time_selected {
+                diff_color
+            } else {
+                Color::from_rgb(50, 50, 60)
+            };
+            let time_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
+                Rect::new(0.0, 0.0, type_btn_w, type_btn_h), time_bg)?;
+            canvas.draw(&time_rect, DrawParam::new().dest([time_x, type_y]));
+            canvas.draw(&Text::new("By Time"), DrawParam::new()
+                .dest([time_x + type_btn_w / 2.0, type_y + type_btn_h / 2.0])
+                .offset([0.5, 0.5])
+                .color(if time_selected { Color::BLACK } else { Color::WHITE }));
+
+            type_y + type_btn_h + 20.0
+        };
+
+        // 表格布局
+        let table_width = 400.0;
+        let table_x = (w - table_width) / 2.0;
+        let row_height = 35.0;
+
+        // 列位置
+        let col_rank = table_x + 50.0;
+        let col_name = table_x + 100.0;
+        let col_moves = table_x + 270.0;
+        let col_time = table_x + 330.0;
+
+        // 表头
+        canvas.draw(&Text::new("Rank"), DrawParam::new()
+            .dest([col_rank, row_start_y])
+            .color(Color::from_rgb(128, 128, 128)));
+        canvas.draw(&Text::new("Name"), DrawParam::new()
+            .dest([col_name, row_start_y])
+            .color(Color::from_rgb(128, 128, 128)));
+        canvas.draw(&Text::new("Moves"), DrawParam::new()
+            .dest([col_moves, row_start_y])
+            .color(Color::from_rgb(128, 128, 128)));
+        canvas.draw(&Text::new("Time"), DrawParam::new()
+            .dest([col_time, row_start_y])
+            .color(Color::from_rgb(128, 128, 128)));
+
+        // 获取对应类型的记录
+        let records = match self.leaderboard_type {
+            LeaderboardType::Moves => self.leaderboard.get_moves_records(self.difficulty),
+            LeaderboardType::Time => self.leaderboard.get_time_records(self.difficulty),
+        };
+
+        for (i, record) in records.iter().enumerate() {
+            let y = row_start_y + row_height + i as f32 * row_height;
+            let rank_color = match i {
+                0 => Color::from_rgb(255, 215, 0),
+                1 => Color::from_rgb(192, 192, 192),
+                2 => Color::from_rgb(205, 127, 50),
+                _ => Color::WHITE,
+            };
+
+            // 排名
+            canvas.draw(&Text::new(format!("{:>2}", i + 1)), DrawParam::new()
+                .dest([col_rank, y])
+                .color(rank_color));
+
+            // 名字（截断到16个字符）
+            let name_display = record.name.chars().take(16).collect::<String>();
+            canvas.draw(&Text::new(name_display), DrawParam::new()
+                .dest([col_name, y])
+                .color(rank_color));
+
+            // 步数
+            canvas.draw(&Text::new(format!("{:>4}", record.moves)), DrawParam::new()
+                .dest([col_moves, y])
+                .color(rank_color));
+
+            // 时间
+            canvas.draw(&Text::new(Self::format_time(record.time_secs)), DrawParam::new()
+                .dest([col_time, y])
+                .color(rank_color));
+        }
+
+        if records.is_empty() {
+            canvas.draw(&Text::new("No records yet"), DrawParam::new()
+                .dest([w / 2.0, row_start_y + row_height])
+                .offset([0.5, 0.5])
+                .color(Color::from_rgb(128, 128, 128)));
+        }
+
+        // 返回菜单
+        canvas.draw(&Text::new("Click anywhere to return to menu"), DrawParam::new()
+            .dest([w / 2.0, h - 80.0])
+            .offset([0.5, 0.5])
+            .color(Color::YELLOW));
+
+        Ok(())
+    }
+}
+
+impl EventHandler for Game {
+    fn update(&mut self, ctx: &mut Context) -> GameResult {
+        let dt = ctx.time.delta().as_secs_f32();
+
+        if matches!(self.state, GameState::Playing) {
+            self.update_animations(dt);
+
+            // 更新计时
+            if let Some(start) = self.start_time {
+                self.elapsed = start.elapsed().as_secs_f32();
+            }
+        }
+
+        Ok(())
+    }
+
+    fn draw(&mut self, ctx: &mut Context) -> GameResult {
+        let mut canvas = Canvas::from_frame(ctx, Color::from_rgb(30, 30, 40));
+
+        match self.state {
+            GameState::Menu => crate::menu::draw_menu(ctx, &mut canvas)?,
+            GameState::Playing => self.draw_game(ctx, &mut canvas)?,
+            GameState::Paused => self.draw_paused(ctx, &mut canvas)?,
+            GameState::Win => self.draw_win(ctx, &mut canvas)?,
+            GameState::NameInput => self.draw_name_input(ctx, &mut canvas)?,
+            GameState::LeaderboardView => {
+                self.draw_leaderboard(ctx, &mut canvas)?;
+            }
+        }
+
+        canvas.finish(ctx)?;
+        Ok(())
+    }
+
+    fn mouse_button_down_event(&mut self, ctx: &mut Context, button: MouseButton, x: f32, y: f32) -> GameResult {
+        if button != MouseButton::Left { return Ok(()); }
+
+        match self.state {
+            GameState::Menu => {
+                let (w, h) = ctx.gfx.drawable_size();
+                if let Some(action) = crate::menu::handle_menu_click(w, h, x, y) {
+                    match action {
+                        crate::menu::MenuAction::StartGame(diff) => {
+                            self.start_game(ctx, diff)?;
+                        }
+                        crate::menu::MenuAction::ViewLeaderboard => {
+                            self.leaderboard_view_only = false;
+                            self.state = GameState::LeaderboardView;
+                        }
+                    }
+                }
+            }
+            GameState::Playing => {
+                let (w, _h) = ctx.gfx.drawable_size();
+                let btn_w = 80.0;
+                let btn_h = 30.0;
+                let pause_x = w - btn_w - 20.0;
+                let pause_y = 20.0;
+                let exit_y = pause_y + btn_h + 10.0;
+
+                // 检查暂停按钮
+                if x >= pause_x && x < pause_x + btn_w && y >= pause_y && y < pause_y + btn_h {
+                    self.toggle_pause();
+                    return Ok(());
+                }
+
+                // 检查退出按钮
+                if x >= pause_x && x < pause_x + btn_w && y >= exit_y && y < exit_y + btn_h {
+                    self.state = GameState::Menu;
+                    return Ok(());
+                }
+
+                // 检查卡牌点击
+                if let Some(idx) = self.card_at(ctx, x, y) {
+                    self.click(idx);
+                }
+            }
+            GameState::Paused => {
+                // 点击任意位置恢复游戏
+                self.toggle_pause();
+            }
+            GameState::Win => {
+                let (w, h) = ctx.gfx.drawable_size();
+                let btn_w = 180.0;
+                let btn_h = 50.0;
+                let btn_gap = 20.0;
+                let total_btn_w = btn_w * 2.0 + btn_gap;
+                let btn_start_x = (w - total_btn_w) / 2.0;
+                let btn_y = h / 2.0 + 80.0;
+
+                // Play Again 按钮：重玩同难度
+                let replay_x = btn_start_x;
+                if x >= replay_x && x < replay_x + btn_w && y >= btn_y && y < btn_y + btn_h {
+                    self.start_game(ctx, self.difficulty)?;
+                    return Ok(());
+                }
+
+                // Back to Menu 按钮：返回主菜单
+                let menu_x = btn_start_x + btn_w + btn_gap;
+                if x >= menu_x && x < menu_x + btn_w && y >= btn_y && y < btn_y + btn_h {
+                    self.state = GameState::Menu;
+                    return Ok(());
+                }
+            }
+            GameState::LeaderboardView => {
+                // view-only模式下点击任意位置返回菜单
+                if self.leaderboard_view_only {
+                    self.leaderboard_view_only = false;
+                    self.state = GameState::Menu;
+                    return Ok(());
+                }
+
+                let (w, _h) = ctx.gfx.drawable_size();
+
+                // 检查难度按钮点击（与绘制逻辑保持一致）
+                let diff_btn_w = 100.0;
+                let diff_btn_h = 40.0;
+                let diff_btn_gap = 20.0;
+                let total_diff_w = diff_btn_w * 3.0 + diff_btn_gap * 2.0;
+                let diff_start_x = (w - total_diff_w) / 2.0;
+                let subtitle_y = 100.0;
+                let diff_y = subtitle_y + 30.0;
+
+                for (i, &diff) in crate::difficulty::DIFFICULTIES.iter().enumerate() {
+                    let btn_x = diff_start_x + i as f32 * (diff_btn_w + diff_btn_gap);
+                    if x >= btn_x && x < btn_x + diff_btn_w && y >= diff_y && y < diff_y + diff_btn_h {
+                        self.difficulty = diff;
+                        return Ok(());
+                    }
+                }
+
+                // 检查类型按钮点击（与绘制逻辑保持一致）
+                let type_btn_w = 120.0;
+                let type_btn_h = 35.0;
+                let type_btn_gap = 20.0;
+                let total_type_w = type_btn_w * 2.0 + type_btn_gap;
+                let type_start_x = (w - total_type_w) / 2.0;
+                let type_y = diff_y + diff_btn_h + 15.0;
+
+                // 步数榜按钮
+                if x >= type_start_x && x < type_start_x + type_btn_w && y >= type_y && y < type_y + type_btn_h {
+                    self.leaderboard_type = LeaderboardType::Moves;
+                    return Ok(());
+                }
+
+                // 时间榜按钮
+                let time_x = type_start_x + type_btn_w + type_btn_gap;
+                if x >= time_x && x < time_x + type_btn_w && y >= type_y && y < type_y + type_btn_h {
+                    self.leaderboard_type = LeaderboardType::Time;
+                    return Ok(());
+                }
+
+                // 点击其他位置返回菜单
+                self.state = GameState::Menu;
+            }
+            GameState::NameInput => {
+                // 名字输入界面只响应键盘
+            }
+        }
+
+        Ok(())
+    }
+
+    fn text_input_event(&mut self, _ctx: &mut Context, character: char) -> GameResult {
+        if matches!(self.state, GameState::NameInput) {
+            // 过滤控制字符（如Backspace产生的\u{8}）
+            if character.is_ascii_graphic() || character == ' ' {
+                if self.input_buffer.len() < 16 {
+                    self.input_buffer.push(character);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn key_down_event(&mut self, _ctx: &mut Context, input: KeyInput, _repeat: bool) -> GameResult {
+        if matches!(self.state, GameState::NameInput) {
+            if let Some(keycode) = input.keycode {
+                match keycode {
+                    KeyCode::Back => {
+                        self.input_buffer.pop();
+                    }
+                    KeyCode::Return => {
+                        // 确认名字，保存记录
+                        let name = if self.input_buffer.is_empty() {
+                            "Player".to_string()
+                        } else {
+                            self.input_buffer.clone()
+                        };
+
+                        // 提交前判断能进入哪个榜
+                        let (moves_ok, time_ok) = self.leaderboard.which_top5(self.difficulty, self.moves, self.elapsed);
+
+                        self.leaderboard.add_record(self.difficulty, name.clone(), self.moves, self.elapsed);
+                        self.leaderboard.save();
+
+                        // 根据能进入的榜设置显示类型
+                        self.leaderboard_type = match (moves_ok, time_ok) {
+                            (false, true) => LeaderboardType::Time,
+                            (true, false) => LeaderboardType::Moves,
+                            (true, true) => {
+                                // 两个榜都进了，选择排名更好的
+                                let moves_rank = self.leaderboard.get_moves_records(self.difficulty)
+                                    .iter().position(|r| r.moves == self.moves && (r.time_secs - self.elapsed).abs() < 0.01 && r.name == name);
+                                let time_rank = self.leaderboard.get_time_records(self.difficulty)
+                                    .iter().position(|r| r.moves == self.moves && (r.time_secs - self.elapsed).abs() < 0.01 && r.name == name);
+                                match (moves_rank, time_rank) {
+                                    (Some(m), Some(t)) => if m <= t { LeaderboardType::Moves } else { LeaderboardType::Time },
+                                    (Some(_), None) => LeaderboardType::Moves,
+                                    (None, Some(_)) => LeaderboardType::Time,
+                                    (None, None) => LeaderboardType::Moves,
+                                }
+                            }
+                            (false, false) => LeaderboardType::Moves,
+                        };
+                        self.leaderboard_view_only = true;
+                        self.state = GameState::LeaderboardView;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+}
