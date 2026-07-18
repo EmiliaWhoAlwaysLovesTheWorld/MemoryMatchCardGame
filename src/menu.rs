@@ -33,23 +33,23 @@ const MENU_BTN_W: f32 = 200.0;
 const MENU_BTN_H: f32 = 60.0;
 const MENU_BTN_GAP: f32 = 25.0;
 
-pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
+pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas, menu_bg: Option<&Image>) -> GameResult {
     let (w, h) = ctx.gfx.drawable_size();
     let scale = w / BASE_W;
 
-    // ✅ 绘制菜单背景图
-    let menu_bg = load_menu_background(ctx);
+    // ✅ 绘制菜单背景图（使用缓存的背景图，避免重复加载）
     if let Some(bg) = menu_bg {
         let scale_x = w / bg.width() as f32;
         let scale_y = h / bg.height() as f32;
         canvas.draw(
-            &bg,
+            bg,
             DrawParam::new()
                 .dest([w / 2.0, h / 2.0])
                 .offset([0.5, 0.5])
                 .scale([scale_x, scale_y])
         );
     }
+
 
     let btn_w = MENU_BTN_W * scale;
     let btn_h = MENU_BTN_H * scale;

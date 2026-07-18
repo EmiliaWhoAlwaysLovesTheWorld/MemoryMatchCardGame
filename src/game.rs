@@ -63,6 +63,21 @@ fn load_leaderboard_background(ctx: &mut Context) -> Option<Image> {
         }
     }
 }
+
+/// 加载菜单背景图
+fn load_menu_background(ctx: &mut Context) -> Option<Image> {
+    // 从 resources/images/ 目录加载菜单背景图
+    let image_data = include_bytes!("../resources/images/mainmenubg.png");
+    match Image::from_bytes(ctx, image_data) {
+        Ok(img) => {
+            Some(img)
+        }
+        Err(e) => {
+            println!("❌ 菜单背景图加载失败: {}", e);
+            None
+        }
+    }
+}
 pub enum GameState {
     Menu,
     Playing,
@@ -86,6 +101,7 @@ pub struct Game {
     back_image: Image,
     background_game: Option<Image>,  // ← 游戏界面背景图
     background_leaderboard: Option<Image>,  // ← 排行榜界面背景图
+    background_menu: Option<Image>,  // ← 菜单界面背景图（缓存，只加载一次）
     first_pick: Option<usize>,
     second_pick: Option<usize>,
     wait_timer: f32,
@@ -127,6 +143,14 @@ impl Game {
             println!("[GAME] ⚠️ 排行榜背景图加载失败，使用默认背景");
         }
 
+        // ✅ 加载菜单界面的背景图（缓存，只加载一次）
+        let background_menu = load_menu_background(ctx);
+        if background_menu.is_some() {
+            println!("[GAME] ✅ 菜单背景图加载成功");
+        } else {
+            println!("[GAME] ⚠️ 菜单背景图加载失败，使用默认背景");
+        }
+
         // 加载背景音乐
         println!("[GAME] 准备加载BGM");
         let bgm = match crate::audio::BgmPlayer::new() {
@@ -148,6 +172,7 @@ impl Game {
             back_image,
             background_game,  // ← 存储游戏背景图
             background_leaderboard,  // ← 存储排行榜背景图
+            background_menu,  // ← 存储菜单背景图
             first_pick: None,
             second_pick: None,
             wait_timer: 0.0,
@@ -536,7 +561,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let win_text = Text::new(format!("Victory!\nMoves: {}\nTime: {}\nDifficulty: {}", 
             self.moves, Self::format_time(self.elapsed), self.difficulty.name()));
         canvas.draw(&win_text, DrawParam::new()
-            .dest([w / 2.0, h / 2.0 - 60.0 * scale])
+            .dest([w / 2.0-100.0, h / 2.0 - 60.0 * scale])
             .offset([0.5, 0.5])
             .scale([2.0 * scale, 2.0 * scale])
             .color( Color::from_rgb( 20 ,40 , 60 ) ));
@@ -553,7 +578,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         let replay_x = btn_start_x;
         let replay_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, btn_w, btn_h),
-            Color::from_rgb(46, 204, 113))?;
+            Color::from_rgba(167,236,240,200))?;
         canvas.draw(&replay_rect, DrawParam::new().dest([replay_x, btn_y]));
         let play_text = Text::new("Play Again");
         let play_text_size = play_text.measure(ctx)?;
@@ -562,13 +587,13 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         canvas.draw(&play_text, DrawParam::new()
             .dest([replay_x + (btn_w - play_text_w) / 2.0, btn_y + (btn_h - play_text_h) / 2.0])
             .scale([scale, scale])
-            .color(Color::WHITE));
+            .color(Color::BLACK));
 
         // Back to Menu 按钮
         let menu_x = btn_start_x + btn_w + btn_gap;
         let menu_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
             Rect::new(0.0, 0.0, btn_w, btn_h),
-            Color::from_rgb(100, 149, 237))?;
+            Color::from_rgba(240,175,167,200))?;
         canvas.draw(&menu_rect, DrawParam::new().dest([menu_x, btn_y]));
         let menu_text = Text::new("Back to Menu");
         let menu_text_size = menu_text.measure(ctx)?;
@@ -577,7 +602,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         canvas.draw(&menu_text, DrawParam::new()
             .dest([menu_x + (btn_w - menu_text_w) / 2.0, btn_y + (btn_h - menu_text_h) / 2.0])
             .scale([scale, scale])
-            .color(Color::WHITE));
+            .color(Color::BLACK));
 
         Ok(())
     }
@@ -807,10 +832,10 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     for (i, record) in records.iter().enumerate() {
         let y = row_start_y + row_height + i as f32 * row_height;
         let rank_color = match i {
-            0 => Color::from_rgb(255, 165, 0), 
-            1 => Color::from_rgb(100, 100, 100), 
-            2 => Color::from_rgb(139, 90, 43), 
-            _ => Color::from_rgb(40, 60, 80), 
+            0 => Color::from_rgb(255, 215, 0), 
+            1 => Color::from_rgb(142, 142, 142), 
+            2 => Color::from_rgb(205, 127, 50), 
+            _ => Color::WHITE, 
         };
 
         // 排名
@@ -880,7 +905,7 @@ impl EventHandler for Game {
         let mut canvas = Canvas::from_frame(ctx, Color::from_rgb(30, 30, 40));
 
         match self.state {
-            GameState::Menu => crate::menu::draw_menu(ctx, &mut canvas)?,
+            GameState::Menu => crate::menu::draw_menu(ctx, &mut canvas, self.background_menu.as_ref())?,
             GameState::Playing => self.draw_game(ctx, &mut canvas)?,
             GameState::Paused => self.draw_paused(ctx, &mut canvas)?,
             GameState::Win => self.draw_win(ctx, &mut canvas)?,

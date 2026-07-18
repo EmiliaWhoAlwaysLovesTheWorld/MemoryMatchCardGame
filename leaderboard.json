@@ -2,72 +2,58 @@
   "moves_records": {
     "Easy_moves": [
       {
-        "name": "1",
-        "moves": 11,
-        "time_secs": 18.805288
-      },
-      {
-        "name": "oiiai",
+        "name": "record2",
         "moves": 12,
-        "time_secs": 31.869612
+        "time_secs": 109.515594
       },
       {
-        "name": "1",
-        "moves": 12,
-        "time_secs": 72.00852
-      },
-      {
-        "name": "123",
+        "name": "good record",
         "moves": 13,
-        "time_secs": 22.60721
+        "time_secs": 24.892
       },
       {
-        "name": "177",
+        "name": "record3",
         "moves": 13,
-        "time_secs": 24.784348
-      }
-    ],
-    "Medium_moves": [
+        "time_secs": 27.35018
+      },
       {
-        "name": "oiiaiooiiiai",
-        "moves": 20,
-        "time_secs": 46.509544
+        "name": "record1",
+        "moves": 14,
+        "time_secs": 27.979626
+      },
+      {
+        "name": "7",
+        "moves": 15,
+        "time_secs": 28.921804
       }
     ]
   },
   "time_records": {
-    "Medium_time": [
-      {
-        "name": "oiiaiooiiiai",
-        "moves": 20,
-        "time_secs": 46.509544
-      }
-    ],
     "Easy_time": [
       {
+        "name": "good record",
+        "moves": 13,
+        "time_secs": 24.892
+      },
+      {
+        "name": "record3",
+        "moves": 13,
+        "time_secs": 27.35018
+      },
+      {
+        "name": "record1",
+        "moves": 14,
+        "time_secs": 27.979626
+      },
+      {
+        "name": "7",
+        "moves": 15,
+        "time_secs": 28.921804
+      },
+      {
         "name": "1",
-        "moves": 11,
-        "time_secs": 18.805288
-      },
-      {
-        "name": "123",
-        "moves": 13,
-        "time_secs": 22.60721
-      },
-      {
-        "name": "177",
-        "moves": 13,
-        "time_secs": 24.784348
-      },
-      {
-        "name": "kk",
-        "moves": 13,
-        "time_secs": 25.756126
-      },
-      {
-        "name": "oiiaiooiiai",
-        "moves": 13,
-        "time_secs": 27.300472
+        "moves": 19,
+        "time_secs": 48.33385
       }
     ]
   }
