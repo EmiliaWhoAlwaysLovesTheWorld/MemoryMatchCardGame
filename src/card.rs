@@ -12,7 +12,6 @@ pub const GAP: f32 = 16.0;
 pub const FLIP_TIME: f32 = 0.35;
 pub const MISMATCH_WAIT: f32 = 1.0;
 const BACK_FILE: &str = "Background.png";
-// 修复：使用const可用的Color::new
 const DEFAULT_CARD_COLOR: Color = Color::new(60.0 / 255.0, 80.0 / 255.0, 120.0 / 255.0, 1.0);
 
 // 所有可用的扑克牌图片（按花色+点数顺序）
@@ -50,12 +49,10 @@ pub struct Card {
     pub state: CardState,
 }
 
-/// 加载指定数量的牌面图片（从 ALL_CARD_FILES 前 n 张）
+/// 加载指定数量的牌面图片
 pub fn load_card_images(ctx: &mut Context, count: usize) -> GameResult<HashMap<usize, Image>> {
     let mut map = HashMap::new();
-    // CARGO_MANIFEST_DIR = card_game 项目根目录
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    // 修复路径：直接拼接根目录下的 card 文件夹，不再向上跳转、不硬编码项目名
     let card_dir = Path::new(manifest_dir).join("card");
 
     // 限制最多加载52张，防止越界
@@ -64,7 +61,7 @@ pub fn load_card_images(ctx: &mut Context, count: usize) -> GameResult<HashMap<u
 
     for (i, fname) in files.enumerate() {
         let p = card_dir.join(fname);
-        // 打印错误日志，不再静默失败
+        // 打印错误日志
         match std::fs::read(&p) {
             Ok(bytes) => match Image::from_bytes(ctx, &bytes) {
                 Ok(img) => {

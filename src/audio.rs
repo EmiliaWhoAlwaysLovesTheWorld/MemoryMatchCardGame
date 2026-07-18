@@ -26,7 +26,7 @@ impl BgmPlayer {
             audio_path.push(BGM_NAME);
         }
 
-        println!("🔍 加载音频: {}", audio_path.display());
+        println!("加载音频: {}", audio_path.display());
 
         let file = File::open(&audio_path)?;
         let audio_source = Decoder::new(file)?;
@@ -36,7 +36,7 @@ impl BgmPlayer {
         sink.set_volume(0.8);
         sink.play();
 
-        println!("✅ 背景音乐加载完成，循环播放");
+        println!("背景音乐加载完成，循环播放");
         Ok(Self { _stream: stream, sink })
     }
 

@@ -37,7 +37,7 @@ pub fn draw_menu(ctx: &mut Context, canvas: &mut Canvas, menu_bg: Option<&Image>
     let (w, h) = ctx.gfx.drawable_size();
     let scale = w / BASE_W;
 
-    // ✅ 绘制菜单背景图（使用缓存的背景图，避免重复加载）
+    // 绘制菜单背景图
     if let Some(bg) = menu_bg {
         let scale_x = w / bg.width() as f32;
         let scale_y = h / bg.height() as f32;

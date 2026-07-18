@@ -14,16 +14,16 @@ use crate::audio::BgmPlayer;
 
 // 加载翻牌界面的背景图
 fn load_background_image(ctx: &mut Context) -> Option<Image> {
-    // ✅ 方法1：使用 include_bytes! 嵌入图片（最可靠）
-    println!("🔄 尝试用 include_bytes! 加载...");
+    // 方法1：使用 include_bytes! 嵌入图片
+    println!("尝试用 include_bytes! 加载...");
     let image_data = include_bytes!("background.png");
     match Image::from_bytes(ctx, image_data) {
         Ok(img) => {
-            println!("✅ 加载游戏背景图成功（嵌入方式）");
+            println!("加载游戏背景图成功（嵌入方式）");
             return Some(img);
         }
         Err(e) => {
-            println!("❌ 嵌入加载失败: {}", e);
+            println!("嵌入加载失败: {}", e);
         }
     }
     
@@ -40,7 +40,7 @@ fn load_background_image(ctx: &mut Context) -> Option<Image> {
     for path in paths {
         println!("🔍 尝试加载: {}", path);
         if let Ok(img) = Image::from_path(ctx, path) {
-            println!("✅ 加载游戏背景图: {}", path);
+            println!("加载游戏背景图: {}", path);
             return Some(img);
         }
     }
@@ -101,7 +101,7 @@ pub struct Game {
     back_image: Image,
     background_game: Option<Image>,  // ← 游戏界面背景图
     background_leaderboard: Option<Image>,  // ← 排行榜界面背景图
-    background_menu: Option<Image>,  // ← 菜单界面背景图（缓存，只加载一次）
+    background_menu: Option<Image>,  // ← 菜单界面背景图
     first_pick: Option<usize>,
     second_pick: Option<usize>,
     wait_timer: f32,
@@ -127,26 +127,26 @@ impl Game {
         let back_image = load_back_image(ctx)?;
         println!("[GAME] 卡牌背景图加载完成");
 
-        // ✅ 加载游戏界面的背景图（只用于翻牌界面）
+        // 加载游戏界面的背景图（只用于翻牌界面）
         let background_game = load_background_image(ctx);
         if background_game.is_some() {
-            println!("[GAME] ✅ 游戏背景图加载成功");
+            println!("[GAME] 游戏背景图加载成功");
         } else {
             println!("[GAME] ⚠️ 使用默认背景");
         }
 
-        // ✅ 加载排行榜界面的背景图（缓存，只加载一次）
+        // 加载排行榜界面的背景图
         let background_leaderboard = load_leaderboard_background(ctx);
         if background_leaderboard.is_some() {
-            println!("[GAME] ✅ 排行榜背景图加载成功");
+            println!("[GAME] 排行榜背景图加载成功");
         } else {
             println!("[GAME] ⚠️ 排行榜背景图加载失败，使用默认背景");
         }
 
-        // ✅ 加载菜单界面的背景图（缓存，只加载一次）
+        // 加载菜单界面的背景图
         let background_menu = load_menu_background(ctx);
         if background_menu.is_some() {
-            println!("[GAME] ✅ 菜单背景图加载成功");
+            println!("[GAME] 菜单背景图加载成功");
         } else {
             println!("[GAME] ⚠️ 菜单背景图加载失败，使用默认背景");
         }
@@ -155,7 +155,7 @@ impl Game {
         println!("[GAME] 准备加载BGM");
         let bgm = match crate::audio::BgmPlayer::new() {
             Ok(player) => {
-                println!("[GAME] ✅ BGM加载完毕，自动循环播放");
+                println!("[GAME] BGM加载完毕，自动循环播放");
                 Some(player)
             }
             Err(e) => {
@@ -219,14 +219,14 @@ impl Game {
 
         Ok(())
     }
-   fn toggle_pause(&mut self) {  // ← 注意：已经是 &mut self
+   fn toggle_pause(&mut self) {
     match self.state {
         GameState::Playing => {
             // 暂停时保存当前时间 + 暂停音乐
             if let Some(start) = self.start_time {
                 self.elapsed = start.elapsed().as_secs_f32();
             }
-            // ✅ 修复：使用 &mut 引用
+
             if let Some(bgm) = &mut self.bgm {
                 bgm.pause();
             }
@@ -238,7 +238,6 @@ impl Game {
             let now = Instant::now();
             let adjusted_start = now - std::time::Duration::from_secs_f32(self.elapsed);
             self.start_time = Some(adjusted_start);
-            // ✅ 修复：使用 &mut 引用
             if let Some(bgm) = &mut self.bgm {
                 bgm.resume();
             }
@@ -449,7 +448,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         self.draw_card(ctx, canvas, card, x, y)?;
     }
 
-    // 顶部信息文字（黑色，带缩放）
+    // 顶部信息文字
     let info = Text::new(format!(
         "Moves: {}  Matches: {}/{}  Time: {}",
         self.moves, self.matched, self.difficulty.pair_count(), Self::format_time(self.elapsed)
@@ -459,20 +458,20 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         .scale([scale, scale])
         .color(Color::BLACK));
 
-    // 提示消息（黑色，带缩放）
+    // 提示消息
     let msg = Text::new(self.message.as_str());
     canvas.draw(&msg, DrawParam::new()
         .dest([20.0 * scale, 60.0 * scale])
         .scale([scale, scale])
         .color(Color::BLACK));
 
-    // 暂停和退出按钮（带缩放）
+    // 暂停和退出按钮
     let btn_w = 80.0 * scale;
     let btn_h = 30.0 * scale;
     let btn_offset = 20.0 * scale;
     let gap_10 = 10.0 * scale;
 
-    // 暂停按钮（右上角）
+    // 暂停按钮
     let pause_x = w - btn_w - btn_offset;
     let pause_y = btn_offset;
     let pause_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
@@ -487,7 +486,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         .scale([scale, scale])
         .color(Color::BLACK));
 
-    // 退出按钮（暂停按钮下方）
+    // 退出按钮
     let exit_y = pause_y + btn_h + gap_10;
     let exit_rect = Mesh::new_rectangle(ctx, DrawMode::fill(),
         Rect::new(0.0, 0.0, btn_w, btn_h), Color::from_rgba(240,175,167,200))?;
@@ -525,7 +524,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             Color::new(1.0, 1.0, 1.0, 0.5))?;
         canvas.draw(&white_overlay, DrawParam::new().dest([white_overlay_x, white_overlay_y]));
 
-        // 暂停文字（使用宽度计算实现精确居中）
+        // 暂停文字
         let pause_text = Text::new("Paused");
         let pause_text_width = pause_text.measure(ctx)?.x * 3.0;
         canvas.draw(&pause_text, DrawParam::new()
@@ -533,7 +532,6 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             .scale([3.0, 3.0])
             .color(Color::BLACK));
 
-        // 继续提示（使用宽度计算实现精确居中）
         let hint = Text::new("Click anywhere to continue");
         let hint_width = hint.measure(ctx)?.x;
         canvas.draw(&hint, DrawParam::new()
@@ -621,7 +619,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         Color::new(0.0, 0.0, 0.0, 0.7))?;
     canvas.draw(&overlay, DrawParam::new());
 
-    // 标题（使用宽度计算实现精确居中）
+    // 标题
     let title = Text::new("New Record!");
     let title_width = title.measure(ctx)?.x * 2.5 * scale;
     canvas.draw(&title, DrawParam::new()
@@ -629,7 +627,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         .scale([2.5 * scale, 2.5 * scale])
         .color(Color::YELLOW));
 
-    // 成绩显示（使用宽度计算实现精确居中）
+    // 成绩显示
     let stats = Text::new(format!("Moves: {}\nTime: {}", self.moves, Self::format_time(self.elapsed)));
     let stats_width = stats.measure(ctx)?.x * 1.5 * scale;
     canvas.draw(&stats, DrawParam::new()
@@ -637,7 +635,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         .scale([1.5 * scale, 1.5 * scale])
         .color(Color::WHITE));
 
-    // 输入框背景（尺寸随窗口缩放）
+    // 输入框背景
     let input_box_w = 400.0 * scale;
     let input_box_h = 50.0 * scale;
     let input_bg = Mesh::new_rectangle(ctx, DrawMode::fill(),
@@ -653,7 +651,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         .scale([1.2 * scale, 1.2 * scale])
         .color(Color::WHITE));
 
-    // 提示文字（使用宽度计算实现精确居中）
+    // 提示文字
     let hint = Text::new("Enter your name (max 16 chars)\nPress Enter to confirm");
     let hint_width = hint.measure(ctx)?.x * scale;
     canvas.draw(&hint, DrawParam::new()
@@ -670,7 +668,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
     let scale = win_w / BASE_W;
     let (w, h) = ctx.gfx.drawable_size();
 
-    // ✅ 绘制排行榜背景图（仿照菜单背景图逻辑）
+    // 绘制排行榜背景图
     if let Some(bg) = &self.background_leaderboard {
         let scale_x = w / bg.width() as f32;
         let scale_y = h / bg.height() as f32;
@@ -683,7 +681,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
         );
     }
 
-    // 标题（使用宽度计算实现精确居中，深色背景改为深色）
+    // 标题
     let title = Text::new("Ranking");
     let title_width = title.measure(ctx)?.x * 2.0 * scale;
     canvas.draw(&title, DrawParam::new()
@@ -844,7 +842,7 @@ fn draw_game(&self, ctx: &mut Context, canvas: &mut Canvas) -> GameResult {
             .scale([scale, scale])
             .color(rank_color));
 
-        // 名字（截断到16个字符）
+        // 名字
         let name_display = record.name.chars().take(16).collect::<String>();
         canvas.draw(&Text::new(name_display), DrawParam::new()
             .dest([col_name, y])
@@ -1006,7 +1004,7 @@ impl EventHandler for Game {
                 const BASE_W: f32 = 1024.0;
                 let scale = w / BASE_W;
 
-                // 检查难度按钮点击（与绘制逻辑保持一致）
+                // 检查难度按钮点击）
                 let diff_btn_w = 100.0 * scale;
                 let diff_btn_h = 40.0 * scale;
                 let diff_btn_gap = 20.0 * scale;
@@ -1023,7 +1021,7 @@ impl EventHandler for Game {
                     }
                 }
 
-                // 检查类型按钮点击（与绘制逻辑保持一致）
+                // 检查类型按钮点击
                 let type_btn_w = 120.0 * scale;
                 let type_btn_h = 35.0 * scale;
                 let type_btn_gap = 20.0 * scale;
